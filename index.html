@@ -408,7 +408,9 @@ function laySvg(k){return`<svg viewBox="0 0 40 40">${LAYS[k].map(([x,y,w,h])=>`<
 function renderTabs(){$('#tabs').innerHTML=TABS.map(([k,l])=>`<button class="tb" role="tab" data-tab="${k}" aria-selected="${tab===k}">${ic(I[k])}${l}</button>`).join('')}
 function setTab(t){if(t!=='draw'&&(VZ.z!==1||VZ.x||VZ.y)){VZ={z:1,x:0,y:0};requestAnimationFrame(fit)}if(t==='draw'||t==='border'){sel=null;draw()}tab=t;renderTabs();renderPanel();panel.scrollTop=0}
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;const t=b.dataset.tab;
- if(t==='crop'){const T=mainImg();if(T){openCrop(T);return}}
+ if(t==='crop'&&doc.layers.length){const vis=doc.layers.filter(l=>l.visible);
+  if(vis.length===1&&vis[0].type==='image'&&!doc.fit&&!doc.border){openCrop(vis[0]);return}
+  openCrop(null);return}
  setTab(t);
  if(t==='fit'&&!doc.fit){const T=mainImg();if(T)acts.fitr('1')}});
 function mainImg(){const L=find(sel);if(L&&L.type==='image'&&!(doc.fit&&L.id===doc.fit.bgId))return L;if(doc.fit&&find(doc.fit.id))return find(doc.fit.id);const a=doc.layers.filter(l=>l.type==='image'&&!(doc.fit&&l.id===doc.fit.bgId));return a.at(-1)||null}
@@ -622,7 +624,8 @@ document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(document.active
 const ccv=$('#ccv'),cx=ccv.getContext('2d');
 const CR=[['free','Libero'],['orig','Originale'],['1','1:1'],['0.8','4:5'],['0.75','3:4'],['0.5625','9:16'],['1.7778','16:9'],['1.5','3:2'],['1.3333','4:3']];
 let C=null;
-function openCrop(L){const src=imgs.get(L.src);C={L,src,r90:0,ang:0,flip:false,ratio:'free',R:null,r:null,v:{s:1,ox:0,oy:0},g:null};buildR(true);
+function flat(){const c=mk(doc.w,doc.h),x=c.getContext('2d');x.save();bdClip(x);if(doc.bg){x.fillStyle=doc.bg;x.fillRect(0,0,doc.w,doc.h)}drawScene(x,1);drawBorder(x);x.restore();return c}
+function openCrop(L){const src=L?imgs.get(L.src):flat();C={L,whole:!L,src,r90:0,ang:0,flip:false,ratio:'free',R:null,r:null,v:{s:1,ox:0,oy:0},g:null};buildR(true);
  $('#cAng').value=0;$('#cAngO').textContent='0°';renderRatios();$('#crop').hidden=false;requestAnimationFrame(cfit)}
 function buildR(full){const s=C.src,q=C.r90%2===1,W=q?s.height:s.width,H=q?s.width:s.height,a=Math.abs(C.ang)*Math.PI/180,co=Math.cos(a),si=Math.sin(a);
  const RW=Math.ceil(W*co+H*si),RH=Math.ceil(W*si+H*co),R=mk(RW,RH),x=R.getContext('2d');x.imageSmoothingQuality='high';
@@ -672,6 +675,14 @@ $('#cReset').onclick=()=>{C.r90=0;C.ang=0;C.flip=false;C.ratio='free';$('#cAng')
 $('#cFull').onclick=()=>{C.r={...bounds()};if(C.ratio!=='free')setRatio(C.ratio,false);cdraw()};
 $('#cCancel').onclick=()=>{C=null;$('#crop').hidden=true};
 $('#cApply').onclick=()=>{const{L,R,r}=C,w=Math.max(1,Math.round(r.w)),h=Math.max(1,Math.round(r.h)),out=mk(w,h);out.getContext('2d').drawImage(R,-Math.round(r.x),-Math.round(r.y));
+ if(C.whole){
+  if(C.r90||C.ang||C.flip){ // con rotazione la composizione diventa un'unica immagine
+   const id=storeImg(out);const c2=imgs.get(id);doc={w:c2.width,h:c2.height,bg:doc.bg,layers:[],fresh:false,collage:null,fit:null,border:null};
+   const NL=layerFromImg(id,c2.width,c2.height,c2.width/2,c2.height/2);doc.layers.push(NL);sel=NL.id;
+  }else{ // ritaglio della tela: i livelli restano modificabili
+   const dx=Math.round(r.x),dy=Math.round(r.y);doc.w=w;doc.h=h;for(const l of doc.layers){l.x-=dx;l.y-=dy}
+   doc.fit=null;doc.collage=null;if(doc.border)doc.border.grown=0;sel=null}
+  commit();C=null;$('#crop').hidden=true;renderPanel();fit();toast('Ritaglio applicato. Con Annulla torni indietro.');return}
  const id='i'+Date.now().toString(36)+(nid++);imgs.set(id,out);
  const others=doc.layers.filter(l=>l.id!==L.id&&!(doc.fit&&l.id===doc.fit.bgId)).length,isBase=!others&&!doc.collage;
  const oldIm=imgs.get(L.src),sc=L.w/(L.flip?oldIm.width:oldIm.width);
