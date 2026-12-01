@@ -190,7 +190,7 @@ const LAYS={
 };
 const I={
  add:'M12 5v14M5 12h14',photo:'M3 6h4l2-2h6l2 2h4v14H3zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
- draw:'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3',crop:'M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14',fit:'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M9 9h6v6H9z',adjust:'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',style:'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
+ border:'M3 3h18v18H3zM7 7h10v10H7z',draw:'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3',crop:'M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14',fit:'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M9 9h6v6H9z',adjust:'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',style:'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
  text:'M5 7V4h14v3M12 4v16M9 20h6',layers:'M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5',
  collage:'M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z',canvas:'M3 5h18v14H3zM3 15l5-5 4 4 3-3 6 6',
  up:'M12 19V5M6 11l6-6 6 6',dn:'M12 5v14M6 13l6 6 6-6',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
@@ -198,14 +198,14 @@ const I={
  copy:'M8 8h12v12H8zM4 16V4h12',trash:'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'
 };
 const ic=d=>`<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
-const TABS=[['add','Aggiungi'],['crop','Ritaglia'],['fit','Adatta'],['photo','Foto'],['adjust','Regola'],['style','Stile'],['draw','Disegna'],['text','Testo'],['layers','Livelli'],['collage','Collage'],['canvas','Tela']];
+const TABS=[['add','Aggiungi'],['crop','Ritaglia'],['fit','Adatta'],['border','Bordo'],['photo','Foto'],['adjust','Regola'],['style','Stile'],['draw','Disegna'],['text','Testo'],['layers','Livelli'],['collage','Collage'],['canvas','Tela']];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 let doc=newDoc(),sel=null,tab='add',panMode=false,guides=[],lastTap={id:null,t:0};
 let colPrefs={fmt:'1:1',lay:'2v'};
 let hist=[],fut=[];
-function newDoc(){return{w:1080,h:1080,bg:'#ffffff',layers:[],fresh:true,collage:null,fit:null}}
+function newDoc(){return{w:1080,h:1080,bg:'#ffffff',layers:[],fresh:true,collage:null,fit:null,border:null}}
 function base(){return{id:'L'+Date.now().toString(36)+(nid++),op:100,visible:true,rot:0,radius:0,bw:0,bc:'#ffffff',sa:0,sb:30,sx:0,sy:12,sc:'#000000',vig:0,fade:'none',fa:40}}
 const find=id=>doc.layers.find(l=>l.id===id);
 
@@ -293,10 +293,10 @@ function paint(){
  if(!doc.layers.length&&doc.fresh)return;
  ctx.setTransform(dpr*s,0,0,dpr*s,dpr*ox,dpr*oy);
  ctx.save();ctx.shadowColor='rgba(0,0,0,.5)';ctx.shadowBlur=30*dpr;ctx.fillStyle='#000';ctx.fillRect(0,0,doc.w,doc.h);ctx.restore();
- ctx.save();ctx.beginPath();ctx.rect(0,0,doc.w,doc.h);ctx.clip();
+ ctx.save();ctx.beginPath();ctx.rect(0,0,doc.w,doc.h);ctx.clip();bdClip(ctx);
  if(doc.bg){ctx.fillStyle=doc.bg;ctx.fillRect(0,0,doc.w,doc.h)}
  else{const q=12/s;ctx.fillStyle='#d9dbe0';ctx.fillRect(0,0,doc.w,doc.h);ctx.fillStyle='#b9bcc4';for(let y=0,j=0;y<doc.h;y+=q,j++)for(let x=(j%2)*q;x<doc.w;x+=q*2)ctx.fillRect(x,y,q,q)}
- drawScene(ctx,s*dpr);ctx.restore();
+ drawScene(ctx,s*dpr);drawBorder(ctx);ctx.restore();
  ctx.lineWidth=1.5/s;ctx.strokeStyle='rgba(255,90,54,.8)';
  for(const g of guides){ctx.beginPath();if(g.v!=null){ctx.moveTo(g.v,0);ctx.lineTo(g.v,doc.h)}else{ctx.moveTo(0,g.h);ctx.lineTo(doc.w,g.h)}ctx.stroke()}
  if(D&&D.temp){const t=D.temp;ctx.save();ctx.globalAlpha=DS.op/100;ctx.fillStyle=DS.color;const x=Math.min(t.x0,t.x1),y=Math.min(t.y0,t.y1),w=Math.abs(t.x1-t.x0),h=Math.abs(t.y1-t.y0);if(DS.tool==='oval'){ctx.beginPath();ctx.ellipse(x+w/2,y+h/2,w/2,h/2,0,0,Math.PI*2);ctx.fill()}else ctx.fillRect(x,y,w,h);ctx.restore()}
@@ -386,7 +386,7 @@ function ubtn(){$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length
 $('#undo').onclick=undo;$('#redo').onclick=redo;
 
 /* ---------- pannello ---------- */
-function tgt(k){if(k.startsWith('ds.'))return[DS,k.slice(3)];if(k.startsWith('doc.'))return[doc,k.slice(4)];if(k.startsWith('col.'))return[doc.collage,k.slice(4)];if(k.startsWith('fit.'))return[doc.fit,k.slice(4)];return[find(sel),k]}
+function tgt(k){if(k.startsWith('bd.')){bdEnsure();return[doc.border,k.slice(3)]}if(k.startsWith('ds.'))return[DS,k.slice(3)];if(k.startsWith('doc.'))return[doc,k.slice(4)];if(k.startsWith('col.'))return[doc.collage,k.slice(4)];if(k.startsWith('fit.'))return[doc.fit,k.slice(4)];return[find(sel),k]}
 function get(k){let[o,p]=tgt(k);for(const q of p.split('.'))o=o==null?o:o[q];return o}
 function set(k,v){let[o,p]=tgt(k);if(!o)return;const ps=p.split('.');while(ps.length>1)o=o[ps.shift()];o[ps[0]]=v}
 const fmtv=(v,st)=>st<1?(+v).toFixed(st<.1?2:1):Math.round(v);
@@ -400,7 +400,7 @@ const lname=L=>L.type==='paint'?'Disegno a mano':L.type==='image'?(L.cut?'Foto s
 function laySvg(k){return`<svg viewBox="0 0 40 40">${LAYS[k].map(([x,y,w,h])=>`<rect x="${2+x*36+1}" y="${2+y*36+1}" width="${w*36-2}" height="${h*36-2}" rx="2" fill="#9aa1ad"/>`).join('')}</svg>`}
 
 function renderTabs(){$('#tabs').innerHTML=TABS.map(([k,l])=>`<button class="tb" role="tab" data-tab="${k}" aria-selected="${tab===k}">${ic(I[k])}${l}</button>`).join('')}
-function setTab(t){if(t!=='draw'&&(VZ.z!==1||VZ.x||VZ.y)){VZ={z:1,x:0,y:0};requestAnimationFrame(fit)}if(t==='draw'){sel=null;draw()}tab=t;renderTabs();renderPanel();panel.scrollTop=0}
+function setTab(t){if(t!=='draw'&&(VZ.z!==1||VZ.x||VZ.y)){VZ={z:1,x:0,y:0};requestAnimationFrame(fit)}if(t==='draw'||t==='border'){sel=null;draw()}tab=t;renderTabs();renderPanel();panel.scrollTop=0}
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;const t=b.dataset.tab;
  if(t==='crop'){const T=mainImg();if(T){openCrop(T);return}}
  setTab(t);
@@ -422,6 +422,16 @@ function renderPanel(){
   ${DS.tool==='pen'||DS.tool==='erase'?sl('Spessore','ds.w',2,120):''}${DS.tool!=='erase'?sl('Opacità','ds.op',10,100,1,'%'):''}
   ${hint('Un dito disegna. Due dita ingrandiscono e spostano la vista, per coprire nomi e dettagli con precisione. I rettangoli restano livelli: li sposti o li elimini da Livelli.')}
   <div class="g2">${B('vfull','Vista intera')}${B('dlast','Togli l\'ultimo')}</div>`;
+ }else if(tab==='border'){
+  if(!doc.layers.length&&doc.fresh)h=hint('Apri una foto: qui le metti un bordo intorno a tutta l\'immagine.');
+  else{const b=doc.border||BD0;const cur=k=>(doc.border||BD0)[k];
+  const sl2=(lab,k,max)=>{const v=cur(k);return`<label class="row"><span>${lab}</span><input type="range" data-k="bd.${k}" min="0" max="${max}" step="1" value="${v}"><output>${v}</output></label>`};
+  h=`<div class="chips" style="margin-top:2px">${chip('bdpos','fuori','Fuori',b.pos==='fuori')}${chip('bdpos','dentro','Dentro',b.pos==='dentro')}</div>
+  ${hint(b.pos==='fuori'?'Fuori: il bordo si aggiunge intorno e la foto resta intera.':'Dentro: il bordo copre il margine della foto e le misure non cambiano.')}
+  <h4>Esterno</h4>${sl2('Spessore','wo',60)}${doc.border?swRow('bd.oc'):swRowStub('oc')}
+  <h4>Interno</h4>${sl2('Spessore','wi',60)}${doc.border?swRow('bd.ic'):swRowStub('ic')}
+  <h4>Angoli</h4>${sl2('Raggio','r',100)}
+  <div class="g2">${B('bdoff','Togli il bordo')}</div>`}
  }else if(tab==='crop'){h=hint('Apri una foto: poi tocca Ritaglia per tagliarla.')+`<div class="g2">${B('pick','Apri foto','pri')}</div>`;
  }else if(tab==='fit'){
   const T=(L&&L.type==='image')?L:(doc.fit&&find(doc.fit.id))||doc.layers.find(l=>l.type==='image'&&!(doc.fit&&l.id===doc.fit.bgId));
@@ -467,7 +477,7 @@ function renderPanel(){
 function syncPanel(){for(const i of panel.querySelectorAll('input[type=range][data-k]')){const v=get(i.dataset.k);if(v==null)continue;i.value=v;const o=i.nextElementSibling;if(o)o.textContent=fmtv(v,+i.step)+(i.dataset.u||'')}}
 panel.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(!k)return;const v=t.type==='checkbox'?t.checked:t.type==='range'?+t.value:t.value;set(k,v);
  if(t.type==='range'){const o=t.nextElementSibling;if(o)o.textContent=fmtv(v,+t.step)+(t.dataset.u||'')}
- if(k.startsWith('col.'))relayout();if(k.startsWith('fit.')){applyFit(k==='fit.pad');fit()}if(k==='doc.bg'&&doc.collage==null)doc.fresh=false;
+ if(k.startsWith('col.'))relayout();if(k.startsWith('fit.')){applyFit(k==='fit.pad');fit()}if(k.startsWith('bd.')){bdGrow();fit()}if(k==='doc.bg'&&doc.collage==null)doc.fresh=false;
  if(t.dataset.re)renderPanel();draw()});
 panel.addEventListener('change',e=>{if(e.target.dataset.k)commit()});
 
@@ -487,7 +497,7 @@ async function makeCollage(files){
  const cells=LAYS[colPrefs.lay],F=FMT.find(f=>f[0]===colPrefs.fmt);files=[...files].slice(0,cells.length);if(!files.length)return;
  busy('Preparo il collage…',0);const ids=[];
  try{for(const f of files){try{ids.push(storeImg(await loadImg(f),1800))}catch(_){}busy('Preparo il collage…',ids.length/files.length)}}finally{busy(null)}
- doc={w:F[2],h:F[3],bg:doc.bg||'#ffffff',layers:[],fresh:false,fit:null,collage:{lay:colPrefs.lay,gap:16,margin:16,radius:0,ids:[]}};
+ doc={w:F[2],h:F[3],bg:doc.bg||'#ffffff',layers:[],fresh:false,fit:null,border:null,collage:{lay:colPrefs.lay,gap:16,margin:16,radius:0,ids:[]}};
  for(const id of ids){const L=layerFromImg(id,100,100,0,0);doc.layers.push(L);doc.collage.ids.push(L.id)}
  relayout();sel=null;panMode=true;commit();renderPanel();fit();
  if(files.length>ids.length)toast('Alcuni file non si sono aperti.');else toast('Fatto. Il dito ora sposta la foto dentro la sua casella.')}
@@ -516,7 +526,21 @@ const SW=['#ffffff','#000000','#eeeeee','#9e9e9e','#424242','#ff5a36','#ff9800',
 let pickMode=false,pickFor='bg';
 const DS={tool:'rect',color:'#000000',w:14,op:100};let D=null;let VZ={z:1,x:0,y:0};
 function swatches(){return`<div class="sw" style="margin-top:4px"><button class="eye ${pickMode?'on':''}" data-act="eyed" aria-label="Contagocce: prendi il colore dalla foto">${ic('M14.5 4.5l5 5M17 2l5 5-3 3-5-5zM14 8l-9 9v3h3l9-9')}</button>${SW.map(c=>`<button data-act="swatch" data-v="${c}" style="background:${c}" class="${(doc.bg||'').toLowerCase()===c?'on':''}" aria-label="${c}"></button>`).join('')}<input type="color" data-k="doc.bg" value="${doc.bg||'#ffffff'}" aria-label="Altro colore"></div>`}
-function applyFit(reset=true){const F=doc.fit;if(!F)return;const L=find(F.id);if(!L){doc.fit=null;return}const im=imgs.get(L.src);
+const BD0={wo:0,oc:'#e53935',wi:0,ic:'#ffffff',r:0,pos:'dentro',grown:0};
+function bdEnsure(){if(!doc.border)doc.border={...BD0}}
+function bdPx(v){return v*Math.min(doc.w,doc.h)/400}
+function bdGrow(){const b=doc.border;if(!b)return; // la tela cresce (Fuori) o torna alla misura di partenza (Dentro)
+ const base=Math.min(doc.w,doc.h)-b.grown;const target=b.pos==='fuori'?Math.round(2*(b.wo+b.wi)*base/400):0;const d=target-b.grown;if(!d)return;
+ doc.w+=d;doc.h+=d;for(const L of doc.layers){L.x+=d/2;L.y+=d/2}b.grown=target}
+function bdClip(x){const b=doc.border;if(b&&b.r>0){rr(x,0,0,doc.w,doc.h,bdPx(b.r));x.clip()}}
+function drawBorder(x){const b=doc.border;if(!b)return;const W=doc.w,H=doc.h,r=bdPx(b.r);let o=bdPx(b.wo),i=bdPx(b.wi);
+ if(b.pos==='fuori'&&b.grown){const k=b.grown/2/((o+i)||1);o*=k;i*=k}
+ const band=(a,t,c)=>{if(t<=0)return;x.beginPath();rrPath(x,a,a,W-2*a,H-2*a,Math.max(0,r-a));rrPath(x,a+t,a+t,W-2*(a+t),H-2*(a+t),Math.max(0,r-a-t));x.fillStyle=c;x.fill('evenodd')};
+ band(0,o,b.oc);band(o,i,b.ic)}
+function rrPath(x,X,Y,W,H,r){r=Math.max(0,Math.min(r||0,W/2,H/2));x.moveTo(X+r,Y);x.arcTo(X+W,Y,X+W,Y+H,r);x.arcTo(X+W,Y+H,X,Y+H,r);x.arcTo(X,Y+H,X,Y,r);x.arcTo(X,Y,X+W,Y,r);x.closePath()}
+function swRowStub(k){bdEnsure();return swRow('bd.'+k)}
+function swRow(k){const cur=(get(k)||'').toLowerCase();return`<div class="sw" style="margin:2px 0 8px">${['#ffffff','#000000','#e53935','#ff5a36','#ffc107','#2e7d32','#2196f3','#9c27b0','#c2185b'].map(c=>`<button data-act="setc" data-v="${k}|${c}" style="background:${c}" class="${cur===c?'on':''}" aria-label="${c}"></button>`).join('')}<input type="color" data-k="${k}" value="${get(k)||'#ffffff'}" aria-label="Altro colore"></div>`}
+function applyFit(reset=true){const F=doc.fit;if(doc.border)doc.border.grown=0;if(!F)return;const L=find(F.id);if(!L){doc.fit=null;return}const im=imgs.get(L.src);
  const ia=im.width/im.height,r=F.r==='orig'?ia:+F.r,bs=Math.min(2400,Math.max(1080,im.width,im.height));
  const W=Math.round(r>=1?bs:bs*r),H=Math.round(r>=1?bs/r:bs);doc.w=W;doc.h=H;doc.fresh=false;doc.collage=null;
  const p=F.pad/100,aw=W*(1-2*p),ah=H*(1-2*p),k=Math.min(aw/im.width,ah/im.height);
@@ -545,6 +569,9 @@ const acts={
  fitr:v=>{const L=find(sel),T=(L&&L.type==='image')?L:(doc.fit&&find(doc.fit.id))||doc.layers.find(l=>l.type==='image');if(!T)return;if(!doc.fit||doc.fit.id!==T.id){if(doc.fit&&doc.fit.bgId){doc.layers=doc.layers.filter(l=>l.id!==doc.fit.bgId)}doc.fit={id:T.id,r:v,mode:'color',pad:0,blur:10,bgId:null};if(!doc.bg)doc.bg='#ffffff'}else doc.fit.r=v;sel=T.id;applyFit();commit();renderPanel();fit()},
  fitm:v=>{doc.fit.mode=v;if(v==='image'&&!doc.fit.bgSrc){commit();renderPanel();$('#fBg').click();return}if(v==='blur'&&doc.fit.blur<2)doc.fit.blur=10;applyFit(false);commit();renderPanel();draw()},
  fitbg:()=>$('#fBg').click(),
+ setc:v=>{const[k,c]=v.split('|');set(k,c);commit();renderPanel();draw()},
+ bdpos:v=>{bdEnsure();doc.border.pos=v;bdGrow();commit();renderPanel();fit()},
+ bdoff:()=>{if(!doc.border)return;doc.border.pos='dentro';bdGrow();doc.border=null;commit();renderPanel();fit()},
  dtool:v=>{DS.tool=v;renderPanel()},
  dcol:v=>{DS.color=v;pickMode=false;renderPanel()},
  deyed:()=>{pickMode=!pickMode;pickFor='draw';renderPanel();if(pickMode)toast('Tocca il punto da cui prendere il colore.')},
@@ -643,7 +670,7 @@ $('#cApply').onclick=()=>{const{L,R,r}=C,w=Math.max(1,Math.round(r.w)),h=Math.ma
  const oldIm=imgs.get(L.src),sc=L.w/(L.flip?oldIm.width:oldIm.width);
  L.src=id;L.orig=null;L.cut=L.cut&&true;L.flip=false;L.zoom=1;L.px=0;L.py=0;
  if(doc.fit&&doc.fit.id===L.id){L.w=w;L.h=h;applyFit(true)}
- else if(isBase){const k=Math.min(1,2400/Math.max(w,h));doc.w=Math.round(w*k);doc.h=Math.round(h*k);Object.assign(L,{x:doc.w/2,y:doc.h/2,w:doc.w,h:doc.h,rot:0})}
+ else if(isBase){if(doc.border)doc.border.grown=0;const k=Math.min(1,2400/Math.max(w,h));doc.w=Math.round(w*k);doc.h=Math.round(h*k);Object.assign(L,{x:doc.w/2,y:doc.h/2,w:doc.w,h:doc.h,rot:0})}
  else{const k=Math.max(sc,.05);L.w=w*k;L.h=h*k}
  sel=L.id;commit();C=null;$('#crop').hidden=true;renderPanel();fit();toast('Ritaglio applicato. Con Annulla torni indietro.')};
 new ResizeObserver(()=>{if(C)cfit()}).observe($('#cStage'));
@@ -659,10 +686,10 @@ function busy(m,p){const b=$('#busy');if(m==null){b.hidden=true;return}b.hidden=
 /* ---------- salvataggio ---------- */
 let exp={fmt:'jpg',blob:null,url:null,file:null};
 async function render(){
- const c=mk(doc.w,doc.h),x=c.getContext('2d');
+ const c=mk(doc.w,doc.h),x=c.getContext('2d');bdClip(x);
  if(doc.bg)x.fillStyle=doc.bg;else if(exp.fmt==='jpg')x.fillStyle='#ffffff';
  if(doc.bg||exp.fmt==='jpg')x.fillRect(0,0,doc.w,doc.h);
- drawScene(x,1);
+ drawScene(x,1);drawBorder(x);
  const type=exp.fmt==='png'?'image/png':'image/jpeg';
  const blob=await new Promise(r=>c.toBlob(r,type,.92));
  if(exp.url)URL.revokeObjectURL(exp.url);
@@ -676,7 +703,7 @@ async function render(){
  $('#mnote').textContent=(exp.fmt==='png'?'PNG conserva le parti trasparenti. ':'JPEG pesa meno; le parti trasparenti diventano bianche. ')+`${doc.w} × ${doc.h} px, ${blob.size>1048576?(blob.size/1048576).toFixed(1)+' MB':Math.max(1,Math.round(blob.size/1024))+' KB'}. Se i pulsanti non funzionano, tieni il dito sull'anteprima e scegli «Salva nelle Foto».`}
 $('#save').onclick=async()=>{if(!doc.layers.length){toast('Prima apri una foto o aggiungi un testo.');return}
  const L=find(sel);sel=null;draw();if(L)sel=L.id;
- exp.fmt=!doc.bg||doc.layers.some(l=>l.cut&&l.visible)?'png':'jpg';
+ exp.fmt=!doc.bg||(doc.border&&doc.border.r>0)||doc.layers.some(l=>l.cut&&l.visible)?'png':'jpg';
  $('#modal').hidden=false;busy('Preparo l\'immagine…',.5);try{await render()}finally{busy(null)}};
 $('#fmts').addEventListener('click',async e=>{const b=e.target.closest('[data-fmt]');if(!b)return;exp.fmt=b.dataset.fmt;await render()});
 $('#share').onclick=async()=>{try{await navigator.share({files:[exp.file]})}catch(err){if(err&&err.name!=='AbortError')toast('Condivisione non riuscita. Prova con «Scarica il file».')}};
