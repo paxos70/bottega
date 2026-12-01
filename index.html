@@ -628,7 +628,7 @@ const ccv=$('#ccv'),cx=ccv.getContext('2d');
 const CR=[['free','Libero'],['orig','Originale'],['1','1:1'],['0.8','4:5'],['0.75','3:4'],['0.5625','9:16'],['1.7778','16:9'],['1.5','3:2'],['1.3333','4:3']];
 let C=null;
 function flat(){const c=mk(doc.w,doc.h),x=c.getContext('2d');x.save();bdClip(x);if(doc.bg){x.fillStyle=doc.bg;x.fillRect(0,0,doc.w,doc.h)}drawScene(x,1);drawBorder(x);x.restore();return c}
-function openCrop(L){const src=L?imgs.get(L.src):flat();C={L,whole:!L,src,r90:0,ang:0,flip:false,ratio:'free',R:null,r:null,v:{s:1,ox:0,oy:0},g:null};buildR(true);
+function openCrop(L){const src=L?imgs.get(L.src):flat();C={L,whole:!L,src,r90:0,ang:0,flip:!!(L&&L.flip),ratio:'free',R:null,r:null,v:{s:1,ox:0,oy:0},g:null};buildR(true);
  $('#cAng').value=0;$('#cAngO').textContent='0°';renderRatios();$('#crop').hidden=false;requestAnimationFrame(cfit)}
 function buildR(full){const s=C.src,q=C.r90%2===1,W=q?s.height:s.width,H=q?s.width:s.height,a=Math.abs(C.ang)*Math.PI/180,co=Math.cos(a),si=Math.sin(a);
  const RW=Math.ceil(W*co+H*si),RH=Math.ceil(W*si+H*co),R=mk(RW,RH),x=R.getContext('2d');x.imageSmoothingQuality='high';
@@ -674,7 +674,7 @@ $('#cRatios').addEventListener('click',e=>{const b=e.target.closest('[data-cr]')
 $('#cAng').addEventListener('input',e=>{C.ang=+e.target.value;$('#cAngO').textContent=C.ang+'°';buildR(false);cfit()});
 $('#cRot').onclick=()=>{C.r90=(C.r90+1)%4;buildR(true);cfit()};
 $('#cFlip').onclick=()=>{C.flip=!C.flip;buildR(false);cdraw()};
-$('#cReset').onclick=()=>{C.r90=0;C.ang=0;C.flip=false;C.ratio='free';$('#cAng').value=0;$('#cAngO').textContent='0°';buildR(true);renderRatios();cfit()};
+$('#cReset').onclick=()=>{C.r90=0;C.ang=0;C.flip=!!(C.L&&C.L.flip);C.ratio='free';$('#cAng').value=0;$('#cAngO').textContent='0°';buildR(true);renderRatios();cfit()};
 $('#cFull').onclick=()=>{C.r={...bounds()};if(C.ratio!=='free')setRatio(C.ratio,false);cdraw()};
 $('#cCancel').onclick=()=>{C=null;$('#crop').hidden=true};
 $('#cApply').onclick=()=>{const{L,R,r}=C,w=Math.max(1,Math.round(r.w)),h=Math.max(1,Math.round(r.h)),out=mk(w,h);out.getContext('2d').drawImage(R,-Math.round(r.x),-Math.round(r.y));
@@ -687,12 +687,13 @@ $('#cApply').onclick=()=>{const{L,R,r}=C,w=Math.max(1,Math.round(r.w)),h=Math.ma
    doc.fit=null;doc.collage=null;if(doc.border)doc.border.grown=0;sel=null}
   commit();C=null;$('#crop').hidden=true;renderPanel();fit();toast('Ritaglio applicato. Con Annulla torni indietro.');return}
  const id='i'+Date.now().toString(36)+(nid++);imgs.set(id,out);
- const others=doc.layers.filter(l=>l.id!==L.id&&!(doc.fit&&l.id===doc.fit.bgId)).length,isBase=!others&&!doc.collage;
- const oldIm=imgs.get(L.src),sc=L.w/(L.flip?oldIm.width:oldIm.width);
- L.src=id;L.orig=null;L.cut=L.cut&&true;L.flip=false;L.zoom=1;L.px=0;L.py=0;
- if(doc.fit&&doc.fit.id===L.id){L.w=w;L.h=h;applyFit(true)}
- else if(isBase){if(doc.border)doc.border.grown=0;const k=Math.min(1,2400/Math.max(w,h));doc.w=Math.round(w*k);doc.h=Math.round(h*k);Object.assign(L,{x:doc.w/2,y:doc.h/2,w:doc.w,h:doc.h,rot:0})}
- else{const k=Math.max(sc,.05);L.w=w*k;L.h=h*k}
+ const others=doc.layers.filter(l=>l.id!==L.id&&!(doc.fit&&l.id===doc.fit.bgId)).length,isBase=!others&&!doc.collage&&!doc.fit;
+ const oldIm=imgs.get(L.src),k=Math.max(L.w/oldIm.width,.02);
+ // centro del pezzo tenuto, rispetto al centro della foto di prima (in pixel della foto)
+ const ocx=(r.x+r.w/2)-R.width/2,ocy=(r.y+r.h/2)-R.height/2,simple=!C.r90&&!C.ang;
+ L.src=id;L.orig=null;L.flip=false;L.zoom=1;L.px=0;L.py=0;
+ if(isBase){if(doc.border)doc.border.grown=0;const q=Math.min(1,2400/Math.max(w,h));doc.w=Math.round(w*q);doc.h=Math.round(h*q);Object.assign(L,{x:doc.w/2,y:doc.h/2,w:doc.w,h:doc.h,rot:0})}
+ else{L.w=w*k;L.h=h*k;if(simple){const a=L.rot*Math.PI/180,dx=ocx*k,dy=ocy*k;L.x+=dx*Math.cos(a)-dy*Math.sin(a);L.y+=dx*Math.sin(a)+dy*Math.cos(a)}}
  sel=L.id;commit();C=null;$('#crop').hidden=true;renderPanel();fit();toast('Ritaglio applicato. Con Annulla torni indietro.')};
 new ResizeObserver(()=>{if(C)cfit()}).observe($('#cStage'));
 
