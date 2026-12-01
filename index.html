@@ -462,7 +462,7 @@ function renderPanel(){
   if(!L)h=hint('Tocca un elemento sulla tela: foto, testo o forma.');
   else{const rmax=Math.round(Math.min(L.w,L.h)/2);
   h=`${L.type!=='text'?`<h4 style="margin-top:2px">Cornice pronta</h4><div class="chips">${FRAMES.map(([v,l])=>chip('frame',v,l,false)).join('')}</div>`:''}${L.type==='shape'?col('Colore','fill'):''}${sl('Opacità','op',0,100,1,'%')}${sl('Rotazione','rot',-180,180,1,'°')}${sl('Angoli smussati','radius',0,rmax)}
-  ${L.type!=='text'?`<h4>Cornice su misura</h4>${sl('Spessore','bw',0,150)}${col('Colore','bc')}`:''}${L.type==='image'?`${tog('Non tagliare la foto agli angoli','keep')}${isAlpha(L)?hint('Immagine con trasparenza: intorno resta trasparente.'):''}${L.keep!==false&&(L.radius>0||L.bw>0)&&!isAlpha(L)?`<label class="row c"><span>Fondo intorno</span><input type="color" data-k="padc" value="${L.padc||edgeColor(imgs.get(L.src))}"></label><div class="g2">${B('padauto','Colore automatico')}</div>`:''}`:''}
+  ${L.type!=='text'?`<h4>Cornice su misura</h4>${sl('Spessore','bw',0,150)}${swRow('bc')}`:''}${L.type==='image'?`${tog('Non tagliare la foto agli angoli','keep')}${isAlpha(L)?hint('Immagine con trasparenza: intorno resta trasparente.'):''}${L.keep!==false&&(L.radius>0||L.bw>0)&&!isAlpha(L)?`<label class="row c"><span>Fondo intorno</span><input type="color" data-k="padc" value="${L.padc||edgeColor(imgs.get(L.src))}"></label><div class="g2">${B('padauto','Colore automatico')}</div>`:''}`:''}
   <h4>Ombra</h4>${sl('Intensità','sa',0,100,1,'%')}${sl('Sfocatura','sb',0,150)}${sl('Distanza X','sx',-100,100)}${sl('Distanza Y','sy',-100,100)}${col('Colore','sc')}
   ${L.type!=='text'?`<h4>Sfumatura verso il trasparente</h4><div class="chips">${[['none','Nessuna'],['top','Dall\'alto'],['bottom','Dal basso'],['left','Da sinistra'],['right','Da destra']].map(([v,l])=>chip('fade',v,l,L.fade===v)).join('')}</div>${sl('Ampiezza','fa',0,100,1,'%')}`:''}`}
  }else if(tab==='text'){
@@ -533,7 +533,7 @@ function frameOn(L,k){const m=Math.min(L.w,L.h);
  const t={nessuna:[0,0,'#ffffff',0],bianca:[.025,.07,'#ffffff',35],nera:[.025,.07,'#111111',35],sottile:[.01,.05,'#ffffff',30],spessa:[.05,.08,'#ffffff',40],tonda:[.03,.2,'#ffffff',35]}[k];
  L.bw=Math.round(m*t[0]);L.radius=Math.round(m*t[1]);L.bc=t[2];L.sa=t[3];L.sb=Math.round(m*.04);L.sx=0;L.sy=Math.round(m*.015)}
 const FITR=[['1','Quadrato'],['0.8','Ritratto 4:5'],['0.5625','Storia 9:16'],['0.75','3:4'],['1.5','3:2'],['1.7778','16:9'],['orig','Originale']];
-const SW=['#ffffff','#000000','#eeeeee','#9e9e9e','#424242','#ff5a36','#ff9800','#ffc107','#ffeb3b','#8bc34a','#2e7d32','#00bcd4','#2196f3','#283593','#9c27b0','#c2185b','#e53935','#795548'];
+const SW=['#ffffff','#000000','#d60000','#eeeeee','#9e9e9e','#424242','#ff5a36','#ff9800','#ffc107','#ffeb3b','#8bc34a','#2e7d32','#00bcd4','#2196f3','#283593','#9c27b0','#c2185b','#e53935','#795548'];
 let pickMode=false,pickFor='bg';
 const DS={tool:'rect',color:'#000000',w:14,op:100};let D=null;let VZ={z:1,x:0,y:0};
 function swatches(){return`<div class="sw" style="margin-top:4px"><button class="eye ${pickMode?'on':''}" data-act="eyed" aria-label="Contagocce: prendi il colore dalla foto">${ic('M14.5 4.5l5 5M17 2l5 5-3 3-5-5zM14 8l-9 9v3h3l9-9')}</button>${SW.map(c=>`<button data-act="swatch" data-v="${c}" style="background:${c}" class="${(doc.bg||'').toLowerCase()===c?'on':''}" aria-label="${c}"></button>`).join('')}<input type="color" data-k="doc.bg" value="${doc.bg||'#ffffff'}" aria-label="Altro colore"></div>`}
@@ -550,7 +550,7 @@ function drawBorder(x){const b=doc.border;if(!b)return;const W=doc.w,H=doc.h,r=b
  band(0,o,b.oc);band(o,i,b.ic)}
 function rrPath(x,X,Y,W,H,r){r=Math.max(0,Math.min(r||0,W/2,H/2));x.moveTo(X+r,Y);x.arcTo(X+W,Y,X+W,Y+H,r);x.arcTo(X+W,Y+H,X,Y+H,r);x.arcTo(X,Y+H,X,Y,r);x.arcTo(X,Y,X+W,Y,r);x.closePath()}
 function swRowStub(k){bdEnsure();return swRow('bd.'+k)}
-function swRow(k){const cur=(get(k)||'').toLowerCase();return`<div class="sw" style="margin:2px 0 8px">${['#ffffff','#000000','#e53935','#ff5a36','#ffc107','#2e7d32','#2196f3','#9c27b0','#c2185b'].map(c=>`<button data-act="setc" data-v="${k}|${c}" style="background:${c}" class="${cur===c?'on':''}" aria-label="${c}"></button>`).join('')}<input type="color" data-k="${k}" value="${get(k)||'#ffffff'}" aria-label="Altro colore"></div>`}
+function swRow(k){const cur=(get(k)||'').toLowerCase();return`<div class="sw" style="margin:2px 0 8px">${['#ffffff','#000000','#d60000','#e53935','#ff5a36','#ffc107','#2e7d32','#2196f3','#9c27b0','#c2185b'].map(c=>`<button data-act="setc" data-v="${k}|${c}" style="background:${c}" class="${cur===c?'on':''}" aria-label="${c}"></button>`).join('')}<input type="color" data-k="${k}" value="${get(k)||'#ffffff'}" aria-label="Altro colore"></div>`}
 function applyFit(reset=true){const F=doc.fit;if(doc.border)doc.border.grown=0;if(!F)return;const L=find(F.id);if(!L){doc.fit=null;return}const im=imgs.get(L.src);
  const ia=im.width/im.height,r=F.r==='orig'?ia:+F.r,bs=Math.min(2400,Math.max(1080,im.width,im.height));
  const W=Math.round(r>=1?bs:bs*r),H=Math.round(r>=1?bs/r:bs);doc.w=W;doc.h=H;doc.fresh=false;doc.collage=null;
