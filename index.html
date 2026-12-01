@@ -212,7 +212,9 @@ const find=id=>doc.layers.find(l=>l.id===id);
 /* ---------- immagini ---------- */
 function mk(w,h){const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c}
 function loadImg(blob){return new Promise((res,rej)=>{const u=URL.createObjectURL(blob),im=new Image();im.onload=()=>{res(im);setTimeout(()=>URL.revokeObjectURL(u),1000)};im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('img'))};im.src=u})}
-function storeImg(im,max=2400){const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height,k=Math.min(1,max/Math.max(iw,ih));const c=mk(iw*k,ih*k),x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height);const id='i'+Date.now().toString(36)+(nid++);imgs.set(id,c);return id}
+function storeImg(im,max=2400){const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height,k=Math.min(1,max/Math.max(iw,ih));const c=mk(iw*k,ih*k),x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height);c._alpha=hasAlpha(c);const id='i'+Date.now().toString(36)+(nid++);imgs.set(id,c);return id}
+function hasAlpha(c){try{const t=mk(64,64),x=t.getContext('2d');x.drawImage(c,0,0,64,64);const d=x.getImageData(0,0,64,64).data;for(let i=3;i<d.length;i+=4)if(d[i]<250)return true}catch(_){}return false}
+const isAlpha=L=>L&&L.type==='image'&&(L.cut||!!(imgs.get(L.src)||{})._alpha);
 
 /* ---------- colore ---------- */
 const ID=[1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0];
@@ -233,7 +235,7 @@ function applyM(c,m){const x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.h
  for(let i=0;i<p.length;i+=4){const r=p[i],g=p[i+1],b=p[i+2];p[i]=a0*r+a1*g+a2*b+a4;p[i+1]=b0*r+b1*g+b2*b+b4;p[i+2]=c0*r+c1*g+c2*b+c4}
  x.putImageData(d,0,0)}
 function hexA(h,a){h=(h||'#000000').replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');const n=parseInt(h,16);return`rgba(${n>>16&255},${n>>8&255},${n&255},${a})`}
-function edgeColor(im){if(im._ec)return im._ec;try{const x=im.getContext('2d'),w=im.width,h=im.height,pts=[[2,2],[w-3,2],[2,h-3],[w-3,h-3]];let r=0,g=0,b=0;for(const[px,py]of pts){const d=x.getImageData(px,py,1,1).data;r+=d[0];g+=d[1];b+=d[2]}im._ec='#'+[r,g,b].map(v=>Math.round(v/4).toString(16).padStart(2,'0')).join('')}catch(_){im._ec='#ffffff'}return im._ec}
+function edgeColor(im){if(im._ec)return im._ec;try{const x=im.getContext('2d'),w=im.width,h=im.height,pts=[[2,2],[w-3,2],[2,h-3],[w-3,h-3]];let r=0,g=0,b=0,n=0;for(const[px,py]of pts){const d=x.getImageData(px,py,1,1).data;if(d[3]<128)continue;r+=d[0];g+=d[1];b+=d[2];n++}im._ec=n?'#'+[r,g,b].map(v=>Math.round(v/n).toString(16).padStart(2,'0')).join(''):'#ffffff'}catch(_){im._ec='#ffffff'}return im._ec}
 function rr(x,X,Y,W,H,r){r=Math.max(0,Math.min(r||0,W/2,H/2));x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+W,Y,X+W,Y+H,r);x.arcTo(X+W,Y+H,X,Y+H,r);x.arcTo(X,Y+H,X,Y,r);x.arcTo(X,Y,X+W,Y,r);x.closePath()}
 
 /* ---------- testo ---------- */
@@ -262,7 +264,7 @@ function build(L){
   const im=imgs.get(L.src);if(!im){x.restore();return c}
   const iw=im.width,ih=im.height;let s,dw,dh,dx,dy;
   if(L.keep!==false&&(L.radius>0||L.bw>0)){const r=Math.min(L.radius,W/2,H/2),bw=L.bw||0,ins=Math.max(bw,r-(r-bw)/Math.SQRT2,0)+Math.min(W,H)*.004+1;
-   x.fillStyle=L.padc||edgeColor(im);x.fillRect(0,0,W,H);
+   const pc=L.padc||(im._alpha||L.cut?null:edgeColor(im));if(pc){x.fillStyle=pc;x.fillRect(0,0,W,H)}
    s=Math.min((W-2*ins)/iw,(H-2*ins)/ih);dw=iw*s;dh=ih*s;dx=(W-dw)/2;dy=(H-dh)/2}
   else{s=Math.max(W/iw,H/ih)*L.zoom;dw=iw*s;dh=ih*s;dx=(W-dw)/2+L.px*(dw-W)/2;dy=(H-dh)/2+L.py*(dh-H)/2}
   let src=im;
@@ -455,7 +457,7 @@ function renderPanel(){
   if(!L)h=hint('Tocca un elemento sulla tela: foto, testo o forma.');
   else{const rmax=Math.round(Math.min(L.w,L.h)/2);
   h=`${L.type!=='text'?`<h4 style="margin-top:2px">Cornice pronta</h4><div class="chips">${FRAMES.map(([v,l])=>chip('frame',v,l,false)).join('')}</div>`:''}${L.type==='shape'?col('Colore','fill'):''}${sl('Opacità','op',0,100,1,'%')}${sl('Rotazione','rot',-180,180,1,'°')}${sl('Angoli smussati','radius',0,rmax)}
-  ${L.type!=='text'?`<h4>Cornice su misura</h4>${sl('Spessore','bw',0,150)}${col('Colore','bc')}`:''}${L.type==='image'?`${tog('Non tagliare la foto agli angoli','keep')}${L.keep!==false&&(L.radius>0||L.bw>0)?`<label class="row c"><span>Fondo intorno</span><input type="color" data-k="padc" value="${L.padc||edgeColor(imgs.get(L.src))}"></label><div class="g2">${B('padauto','Colore automatico')}</div>`:''}`:''}
+  ${L.type!=='text'?`<h4>Cornice su misura</h4>${sl('Spessore','bw',0,150)}${col('Colore','bc')}`:''}${L.type==='image'?`${tog('Non tagliare la foto agli angoli','keep')}${isAlpha(L)?hint('Immagine con trasparenza: intorno resta trasparente.'):''}${L.keep!==false&&(L.radius>0||L.bw>0)&&!isAlpha(L)?`<label class="row c"><span>Fondo intorno</span><input type="color" data-k="padc" value="${L.padc||edgeColor(imgs.get(L.src))}"></label><div class="g2">${B('padauto','Colore automatico')}</div>`:''}`:''}
   <h4>Ombra</h4>${sl('Intensità','sa',0,100,1,'%')}${sl('Sfocatura','sb',0,150)}${sl('Distanza X','sx',-100,100)}${sl('Distanza Y','sy',-100,100)}${col('Colore','sc')}
   ${L.type!=='text'?`<h4>Sfumatura verso il trasparente</h4><div class="chips">${[['none','Nessuna'],['top','Dall\'alto'],['bottom','Dal basso'],['left','Da sinistra'],['right','Da destra']].map(([v,l])=>chip('fade',v,l,L.fade===v)).join('')}</div>${sl('Ampiezza','fa',0,100,1,'%')}`:''}`}
  }else if(tab==='text'){
@@ -494,7 +496,7 @@ async function addFiles(files){
   const id=storeImg(im),c=imgs.get(id);let w,h;
   if(doc.fresh&&!doc.layers.length){doc.w=c.width;doc.h=c.height;w=c.width;h=c.height}
   else{const k=Math.min(doc.w*.7/c.width,doc.h*.7/c.height);w=c.width*k;h=c.height*k}
-  const NL=layerFromImg(id,w,h,doc.w/2+n*30,doc.h/2+n*30);if(doc.layers.some(l=>l.type==='image'))frameOn(NL,'bianca');doc.layers.push(NL);doc.fresh=false;sel=doc.layers.at(-1).id;n++;busy('Apro le foto…',n/files.length)}
+  const NL=layerFromImg(id,w,h,doc.w/2+n*30,doc.h/2+n*30);if(doc.layers.some(l=>l.type==='image')&&!c._alpha)frameOn(NL,'bianca');doc.layers.push(NL);doc.fresh=false;sel=doc.layers.at(-1).id;n++;busy('Apro le foto…',n/files.length)}
  }finally{busy(null)}
  if(n){commit();if(tab==='add'||tab==='canvas')tab='photo';renderTabs();renderPanel();fit()}}
 async function makeCollage(files){
@@ -708,7 +710,7 @@ async function render(){
  $('#mnote').textContent=(exp.fmt==='png'?'PNG conserva le parti trasparenti. ':'JPEG pesa meno; le parti trasparenti diventano bianche. ')+`${doc.w} × ${doc.h} px, ${blob.size>1048576?(blob.size/1048576).toFixed(1)+' MB':Math.max(1,Math.round(blob.size/1024))+' KB'}. Se i pulsanti non funzionano, tieni il dito sull'anteprima e scegli «Salva nelle Foto».`}
 $('#save').onclick=async()=>{if(!doc.layers.length){toast('Prima apri una foto o aggiungi un testo.');return}
  const L=find(sel);sel=null;draw();if(L)sel=L.id;
- exp.fmt=!doc.bg||(doc.border&&doc.border.r>0)||doc.layers.some(l=>l.cut&&l.visible)?'png':'jpg';
+ exp.fmt=!doc.bg||(doc.border&&doc.border.r>0)||doc.layers.some(l=>l.visible&&isAlpha(l))?'png':'jpg';
  $('#modal').hidden=false;busy('Preparo l\'immagine…',.5);try{await render()}finally{busy(null)}};
 $('#fmts').addEventListener('click',async e=>{const b=e.target.closest('[data-fmt]');if(!b)return;exp.fmt=b.dataset.fmt;await render()});
 $('#share').onclick=async()=>{try{await navigator.share({files:[exp.file]})}catch(err){if(err&&err.name!=='AbortError')toast('Condivisione non riuscita. Prova con «Scarica il file».')}};
