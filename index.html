@@ -360,8 +360,8 @@ function renderPanel(){
  }else if(tab==='style'){
   if(!L)h=hint('Tocca un elemento sulla tela: foto, testo o forma.');
   else{const rmax=Math.round(Math.min(L.w,L.h)/2);
-  h=`${L.type==='shape'?col('Colore','fill'):''}${sl('Opacità','op',0,100,1,'%')}${sl('Rotazione','rot',-180,180,1,'°')}${sl('Angoli smussati','radius',0,rmax)}
-  ${L.type!=='text'?`<h4>Bordo</h4>${sl('Spessore','bw',0,80)}${col('Colore','bc')}`:''}
+  h=`${L.type!=='text'?`<h4 style="margin-top:2px">Cornice pronta</h4><div class="chips">${FRAMES.map(([v,l])=>chip('frame',v,l,false)).join('')}</div>`:''}${L.type==='shape'?col('Colore','fill'):''}${sl('Opacità','op',0,100,1,'%')}${sl('Rotazione','rot',-180,180,1,'°')}${sl('Angoli smussati','radius',0,rmax)}
+  ${L.type!=='text'?`<h4>Cornice su misura</h4>${sl('Spessore','bw',0,150)}${col('Colore','bc')}`:''}
   <h4>Ombra</h4>${sl('Intensità','sa',0,100,1,'%')}${sl('Sfocatura','sb',0,150)}${sl('Distanza X','sx',-100,100)}${sl('Distanza Y','sy',-100,100)}${col('Colore','sc')}
   ${L.type!=='text'?`<h4>Sfumatura verso il trasparente</h4><div class="chips">${[['none','Nessuna'],['top','Dall\'alto'],['bottom','Dal basso'],['left','Da sinistra'],['right','Da destra']].map(([v,l])=>chip('fade',v,l,L.fade===v)).join('')}</div>${sl('Ampiezza','fa',0,100,1,'%')}`:''}`}
  }else if(tab==='text'){
@@ -400,7 +400,7 @@ async function addFiles(files){
   const id=storeImg(im),c=imgs.get(id);let w,h;
   if(doc.fresh&&!doc.layers.length){doc.w=c.width;doc.h=c.height;w=c.width;h=c.height}
   else{const k=Math.min(doc.w*.7/c.width,doc.h*.7/c.height);w=c.width*k;h=c.height*k}
-  doc.layers.push(layerFromImg(id,w,h,doc.w/2+n*30,doc.h/2+n*30));doc.fresh=false;sel=doc.layers.at(-1).id;n++;busy('Apro le foto…',n/files.length)}
+  const NL=layerFromImg(id,w,h,doc.w/2+n*30,doc.h/2+n*30);if(doc.layers.some(l=>l.type==='image'))frameOn(NL,'bianca');doc.layers.push(NL);doc.fresh=false;sel=doc.layers.at(-1).id;n++;busy('Apro le foto…',n/files.length)}
  }finally{busy(null)}
  if(n){commit();if(tab==='add'||tab==='canvas')tab='photo';renderTabs();renderPanel();fit()}}
 async function makeCollage(files){
@@ -427,6 +427,10 @@ async function removeBg(){
   commit();renderPanel();draw();toast('Sfondo rimosso. Salvando, scegli PNG per tenere la trasparenza.');
  }catch(err){console.error(err);toast('Non sono riuscito a togliere lo sfondo. La prima volta serve la connessione.')}
  finally{busy(null)}}
+const FRAMES=[['nessuna','Nessuna'],['bianca','Bianca'],['nera','Nera'],['sottile','Sottile'],['spessa','Spessa'],['tonda','Molto stondata']];
+function frameOn(L,k){const m=Math.min(L.w,L.h);
+ const t={nessuna:[0,0,'#ffffff',0],bianca:[.025,.07,'#ffffff',35],nera:[.025,.07,'#111111',35],sottile:[.01,.05,'#ffffff',30],spessa:[.05,.08,'#ffffff',40],tonda:[.03,.2,'#ffffff',35]}[k];
+ L.bw=Math.round(m*t[0]);L.radius=Math.round(m*t[1]);L.bc=t[2];L.sa=t[3];L.sb=Math.round(m*.04);L.sx=0;L.sy=Math.round(m*.015)}
 function resize(w,h){const dx=(w-doc.w)/2,dy=(h-doc.h)/2;doc.w=w;doc.h=h;doc.fresh=false;if(doc.collage)relayout();else for(const L of doc.layers){L.x+=dx;L.y+=dy}commit();renderPanel();fit()}
 
 const acts={
@@ -444,6 +448,7 @@ const acts={
  restore:()=>{const L=find(sel);if(L.orig){L.src=L.orig;L.orig=null;L.cut=false;commit();renderPanel();draw()}},
  preset:v=>{const L=find(sel),p=PRE.find(q=>q[0]===v);L.f={...F0,...p[2]};L.vig=p[3];commit();renderPanel();draw()},
  resetf:()=>{const L=find(sel);L.f={...F0};L.vig=0;commit();renderPanel();draw()},
+ frame:v=>{frameOn(find(sel),v);commit();renderPanel();draw()},
  fade:v=>{find(sel).fade=v;commit();renderPanel();draw()},
  font:v=>{find(sel).font=v;loadFont(v);commit();renderPanel();draw()},
  bold:()=>{const L=find(sel);L.bold=!L.bold;loadFont(L.font);commit();renderPanel();draw()},
