@@ -129,6 +129,7 @@ textarea{width:100%;font:16px/1.35 Figtree,system-ui,sans-serif;color:var(--ink)
 </div>
 <input type="file" id="fAdd" accept="image/*" multiple hidden>
 <input type="file" id="fCol" accept="image/*" multiple hidden>
+<input type="file" id="fBg" accept="image/*" hidden>
 <div id="busy" hidden><div class="card"><h3 id="busyT">Un momento…</h3><div class="bar"><i id="busyB"></i></div></div></div>
 <div id="modal" hidden><div class="card">
  <h3>Salva immagine</h3>
@@ -268,7 +269,7 @@ function paint(){
  else{const q=12/s;ctx.fillStyle='#d9dbe0';ctx.fillRect(0,0,doc.w,doc.h);ctx.fillStyle='#b9bcc4';for(let y=0,j=0;y<doc.h;y+=q,j++)for(let x=(j%2)*q;x<doc.w;x+=q*2)ctx.fillRect(x,y,q,q)}
  drawScene(ctx,s*dpr);ctx.restore();
  ctx.lineWidth=1.5/s;ctx.strokeStyle='rgba(255,90,54,.8)';
- for(const g of guides){ctx.beginPath();if(g==='v'){ctx.moveTo(doc.w/2,0);ctx.lineTo(doc.w/2,doc.h)}else{ctx.moveTo(0,doc.h/2);ctx.lineTo(doc.w,doc.h/2)}ctx.stroke()}
+ for(const g of guides){ctx.beginPath();if(g.v!=null){ctx.moveTo(g.v,0);ctx.lineTo(g.v,doc.h)}else{ctx.moveTo(0,g.h);ctx.lineTo(doc.w,g.h)}ctx.stroke()}
  const L=find(sel);if(L&&L.visible)overlay(L)}
 function toDoc(L,lx,ly){const a=L.rot*Math.PI/180,c=Math.cos(a),s=Math.sin(a);return{x:L.x+lx*c-ly*s,y:L.y+lx*s+ly*c}}
 function toLocal(L,x,y){const a=-L.rot*Math.PI/180,c=Math.cos(a),s=Math.sin(a),dx=x-L.x,dy=y-L.y;return{x:dx*c-dy*s,y:dx*s+dy*c}}
@@ -282,7 +283,7 @@ function overlay(L){const s=V.s;
 const ptrs=new Map();let G=null;
 const evDoc=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left-V.ox)/V.s,y:(e.clientY-r.top-V.oy)/V.s}};
 const snapL=L=>({x:L.x,y:L.y,w:L.w,h:L.h,rot:L.rot,size:L.size,px:L.px,py:L.py});
-function hitTest(p){for(let i=doc.layers.length-1;i>=0;i--){const L=doc.layers[i];if(!L.visible)continue;const l=toLocal(L,p.x,p.y);if(Math.abs(l.x)<=L.w/2+4&&Math.abs(l.y)<=L.h/2+4)return L}return null}
+function hitTest(p){for(let i=doc.layers.length-1;i>=0;i--){const L=doc.layers[i];if(!L.visible||(doc.fit&&L.id===doc.fit.bgId))continue;const l=toLocal(L,p.x,p.y);if(Math.abs(l.x)<=L.w/2+4&&Math.abs(l.y)<=L.h/2+4)return L}return null}
 cv.addEventListener('pointerdown',e=>{
  try{cv.setPointerCapture(e.pointerId)}catch(_){}
  const p=evDoc(e);ptrs.set(e.pointerId,p);
@@ -303,7 +304,12 @@ cv.addEventListener('pointermove',e=>{
   if(L.type==='text')L.size=Math.max(6,s.size*k);else{L.w=Math.max(20,s.w*k);L.h=Math.max(20,s.h*k)}
   L.rot=s.rot+(an-G.a0)*180/Math.PI;L.x=s.x+(a.x+b.x)/2-G.mid.x;L.y=s.y+(a.y+b.y)/2-G.mid.y;draw();return}
  const dx=p.x-G.p0.x,dy=p.y-G.p0.y;
- if(G.m==='move'){let nx=s.x+dx,ny=s.y+dy;const t=10/V.s;guides=[];if(Math.abs(nx-doc.w/2)<t){nx=doc.w/2;guides.push('v')}if(Math.abs(ny-doc.h/2)<t){ny=doc.h/2;guides.push('h')}L.x=nx;L.y=ny}
+ if(G.m==='move'){let nx=s.x+dx,ny=s.y+dy;const t=10/V.s;guides=[];
+  const a=L.rot*Math.PI/180,hw=(Math.abs(L.w*Math.cos(a))+Math.abs(L.h*Math.sin(a)))/2,hh=(Math.abs(L.w*Math.sin(a))+Math.abs(L.h*Math.cos(a)))/2;
+  const sx=[[doc.w/2,0],[hw,-hw],[doc.w-hw,hw]],sy=[[doc.h/2,0],[hh,-hh],[doc.h-hh,hh]];
+  for(const[v,o]of sx)if(Math.abs(nx-v)<t){nx=v;guides.push({v:v+o});break}
+  for(const[v,o]of sy)if(Math.abs(ny-v)<t){ny=v;guides.push({h:v+o});break}
+  L.x=nx;L.y=ny}
  else if(G.m==='pan'){const im=imgs.get(L.src),sc=Math.max(L.w/im.width,L.h/im.height)*L.zoom,rx=(im.width*sc-L.w)/2,ry=(im.height*sc-L.h)/2,a=-L.rot*Math.PI/180,lx=dx*Math.cos(a)-dy*Math.sin(a),ly=dx*Math.sin(a)+dy*Math.cos(a);
   if(rx>.5)L.px=clamp(s.px+(L.flip?-lx:lx)/rx,-1,1);if(ry>.5)L.py=clamp(s.py+ly/ry,-1,1)}
  else if(G.m==='scale'){const d0=Math.hypot(G.p0.x-s.x,G.p0.y-s.y)||1,k=Math.hypot(p.x-L.x,p.y-L.y)/d0;if(L.type==='text')L.size=Math.max(6,s.size*k);else{L.w=Math.max(20,s.w*k);L.h=Math.max(20,s.h*k)}}
@@ -357,9 +363,10 @@ function renderPanel(){
   if(!T)h=hint('Apri una foto: qui la fai entrare intera in un formato a scelta, senza tagliarla.');
   else{const F=doc.fit&&doc.fit.id===T.id?doc.fit:null;
   h=`<h4 style="margin-top:2px">Formato</h4><div class="chips">${FITR.map(([v,l])=>chip('fitr',v,l,F&&F.r===v)).join('')}</div>`+
-  (F?`<h4>Riempi lo spazio con</h4><div class="chips">${chip('fitm','color','Un colore',F.mode==='color')}${chip('fitm','blur','La foto sfocata',F.mode==='blur')}</div>
-  ${F.mode==='color'?col('Colore','doc.bg'):sl('Sfocatura','fit.blur',2,20)}${sl('Margine','fit.pad',0,30,1,'%')}
-  <div class="g2">${B('fitoff','Togli adatta')}</div>`:hint('Scegli un formato: la foto resta intera e lo spazio in più si riempie.'));}
+  (F?`<h4>Sfondo</h4><div class="chips">${chip('fitm','color','Colore',F.mode==='color')}${chip('fitm','blur','Foto sfocata',F.mode==='blur')}${chip('fitm','image','Un\'altra immagine',F.mode==='image')}${chip('fitsh','','Ombra',T.sa>0)}</div>
+  ${F.mode==='color'?col('Colore','doc.bg'):(F.mode==='image'&&!F.bgSrc?'':sl('Sfocatura','fit.blur',0,20))}${F.mode==='image'?`<div class="g2">${B('fitbg',F.bgSrc?'Cambia immagine':'Scegli l\'immagine','pri')}</div>`:''}
+  ${sl('Margine','fit.pad',0,30,1,'%')}${hint('Con le dita rimpicciolisci e sposti la foto: si aggancia al centro e ai bordi.')}
+  <div class="g2">${B('fitc','Rimetti al centro')}${B('fitoff','Togli adatta')}</div>`:hint('Scegli un formato: la foto resta intera e lo spazio in più si riempie.'));}
  }else if(tab==='adjust'){
   if(!L||L.type!=='image')h=hint('Tocca una foto sulla tela per regolare luce e colori.');
   else h=`<h4 style="margin-top:2px">Filtri pronti</h4><div class="chips">${PRE.map(([k,l])=>chip('preset',k,l,false)).join('')}</div>
@@ -395,7 +402,7 @@ function renderPanel(){
 function syncPanel(){for(const i of panel.querySelectorAll('input[type=range][data-k]')){const v=get(i.dataset.k);if(v==null)continue;i.value=v;const o=i.nextElementSibling;if(o)o.textContent=fmtv(v,+i.step)+(i.dataset.u||'')}}
 panel.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(!k)return;const v=t.type==='checkbox'?t.checked:t.type==='range'?+t.value:t.value;set(k,v);
  if(t.type==='range'){const o=t.nextElementSibling;if(o)o.textContent=fmtv(v,+t.step)+(t.dataset.u||'')}
- if(k.startsWith('col.'))relayout();if(k.startsWith('fit.')){applyFit();fit()}if(k==='doc.bg'&&doc.collage==null)doc.fresh=false;
+ if(k.startsWith('col.'))relayout();if(k.startsWith('fit.')){applyFit(k==='fit.pad');fit()}if(k==='doc.bg'&&doc.collage==null)doc.fresh=false;
  if(t.dataset.re)renderPanel();draw()});
 panel.addEventListener('change',e=>{if(e.target.dataset.k)commit()});
 
@@ -439,15 +446,15 @@ const FRAMES=[['nessuna','Nessuna'],['bianca','Bianca'],['nera','Nera'],['sottil
 function frameOn(L,k){const m=Math.min(L.w,L.h);
  const t={nessuna:[0,0,'#ffffff',0],bianca:[.025,.07,'#ffffff',35],nera:[.025,.07,'#111111',35],sottile:[.01,.05,'#ffffff',30],spessa:[.05,.08,'#ffffff',40],tonda:[.03,.2,'#ffffff',35]}[k];
  L.bw=Math.round(m*t[0]);L.radius=Math.round(m*t[1]);L.bc=t[2];L.sa=t[3];L.sb=Math.round(m*.04);L.sx=0;L.sy=Math.round(m*.015)}
-const FITR=[['orig','Originale'],['1','1:1'],['0.8','4:5'],['0.75','3:4'],['0.5625','9:16'],['1.7778','16:9'],['1.3333','4:3']];
-function applyFit(){const F=doc.fit;if(!F)return;const L=find(F.id);if(!L){doc.fit=null;return}const im=imgs.get(L.src);
+const FITR=[['1','Quadrato'],['0.8','Ritratto 4:5'],['0.5625','Storia 9:16'],['0.75','3:4'],['1.5','3:2'],['1.7778','16:9'],['orig','Originale']];
+function applyFit(reset=true){const F=doc.fit;if(!F)return;const L=find(F.id);if(!L){doc.fit=null;return}const im=imgs.get(L.src);
  const ia=im.width/im.height,r=F.r==='orig'?ia:+F.r,bs=Math.min(2400,Math.max(1080,im.width,im.height));
  const W=Math.round(r>=1?bs:bs*r),H=Math.round(r>=1?bs/r:bs);doc.w=W;doc.h=H;doc.fresh=false;doc.collage=null;
  const p=F.pad/100,aw=W*(1-2*p),ah=H*(1-2*p),k=Math.min(aw/im.width,ah/im.height);
- Object.assign(L,{w:im.width*k,h:im.height*k,x:W/2,y:H/2,rot:0,zoom:1,px:0,py:0});
+ if(reset)Object.assign(L,{w:im.width*k,h:im.height*k,x:W/2,y:H/2,rot:0,zoom:1,px:0,py:0});
  let B=F.bgId&&find(F.bgId);
- if(F.mode==='blur'){if(!B){B={...layerFromImg(L.src,W,H,W/2,H/2)};B.id=base().id;F.bgId=B.id;doc.layers.unshift(B)}
-  Object.assign(B,{src:L.orig||L.src,flip:L.flip,w:W,h:H,x:W/2,y:H/2,rot:0,zoom:1,px:0,py:0,visible:true});B.f={...F0,bl:F.blur,b:-12}}
+ if(F.mode==='blur'||(F.mode==='image'&&F.bgSrc)){if(!B){B={...layerFromImg(L.src,W,H,W/2,H/2)};B.id=base().id;F.bgId=B.id;doc.layers.unshift(B)}
+  Object.assign(B,{src:F.mode==='image'?F.bgSrc:(L.orig||L.src),flip:F.mode==='image'?false:L.flip,radius:0,bw:0,sa:0,vig:0,fade:'none',op:100,w:W,h:H,x:W/2,y:H/2,rot:0,zoom:1,px:0,py:0,visible:true});B.f={...F0,bl:F.blur,b:F.mode==='blur'?-12:0}}
  else if(B){doc.layers=doc.layers.filter(l=>l.id!==B.id);cache.delete(B.id);F.bgId=null}}
 function resize(w,h){const dx=(w-doc.w)/2,dy=(h-doc.h)/2;doc.w=w;doc.h=h;doc.fresh=false;if(doc.collage)relayout();else for(const L of doc.layers){L.x+=dx;L.y+=dy}commit();renderPanel();fit()}
 
@@ -467,7 +474,10 @@ const acts={
  preset:v=>{const L=find(sel),p=PRE.find(q=>q[0]===v);L.f={...F0,...p[2]};L.vig=p[3];commit();renderPanel();draw()},
  resetf:()=>{const L=find(sel);L.f={...F0};L.vig=0;commit();renderPanel();draw()},
  fitr:v=>{const L=find(sel),T=(L&&L.type==='image')?L:(doc.fit&&find(doc.fit.id))||doc.layers.find(l=>l.type==='image');if(!T)return;if(!doc.fit||doc.fit.id!==T.id){if(doc.fit&&doc.fit.bgId){doc.layers=doc.layers.filter(l=>l.id!==doc.fit.bgId)}doc.fit={id:T.id,r:v,mode:'color',pad:0,blur:10,bgId:null};if(!doc.bg)doc.bg='#ffffff'}else doc.fit.r=v;sel=T.id;applyFit();commit();renderPanel();fit()},
- fitm:v=>{doc.fit.mode=v;applyFit();commit();renderPanel();draw()},
+ fitm:v=>{doc.fit.mode=v;if(v==='image'&&!doc.fit.bgSrc){commit();renderPanel();$('#fBg').click();return}if(v==='blur'&&doc.fit.blur<2)doc.fit.blur=10;applyFit(false);commit();renderPanel();draw()},
+ fitbg:()=>$('#fBg').click(),
+ fitsh:()=>{const L=find(doc.fit.id);if(L.sa>0)L.sa=0;else{const m=Math.min(L.w,L.h);L.sa=40;L.sb=Math.round(m*.06);L.sx=0;L.sy=Math.round(m*.02)}commit();renderPanel();draw()},
+ fitc:()=>{applyFit(true);sel=doc.fit.id;commit();renderPanel();draw()},
  fitoff:()=>{const F=doc.fit;if(F.bgId)doc.layers=doc.layers.filter(l=>l.id!==F.bgId);doc.fit=null;commit();renderPanel();draw()},
  frame:v=>{frameOn(find(sel),v);commit();renderPanel();draw()},
  fade:v=>{find(sel).fade=v;commit();renderPanel();draw()},
@@ -491,6 +501,7 @@ const acts={
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.closest('#tabs'))return;const f=acts[b.dataset.act];if(f){e.stopPropagation();f(b.dataset.v)}});
 $('#fAdd').addEventListener('change',e=>{const f=[...e.target.files];e.target.value='';addFiles(f)});
+$('#fBg').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f||!doc.fit)return;busy('Apro l\'immagine…',.5);try{doc.fit.bgSrc=storeImg(await loadImg(f));doc.fit.mode='image';doc.fit.blur=0;applyFit(false);commit();renderPanel();draw()}catch(_){toast('Questo file non si apre come immagine.')}finally{busy(null)}});
 $('#fCol').addEventListener('change',e=>{const f=[...e.target.files];e.target.value='';makeCollage(f)});
 document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo()}
