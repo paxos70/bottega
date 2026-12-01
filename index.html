@@ -166,7 +166,7 @@ const LAYS={
 };
 const I={
  add:'M12 5v14M5 12h14',photo:'M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14',
- adjust:'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',style:'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
+ fit:'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M9 9h6v6H9z',adjust:'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',style:'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
  text:'M5 7V4h14v3M12 4v16M9 20h6',layers:'M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5',
  collage:'M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z',canvas:'M3 5h18v14H3zM3 15l5-5 4 4 3-3 6 6',
  up:'M12 19V5M6 11l6-6 6 6',dn:'M12 5v14M6 13l6 6 6-6',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
@@ -174,14 +174,14 @@ const I={
  copy:'M8 8h12v12H8zM4 16V4h12',trash:'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'
 };
 const ic=d=>`<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
-const TABS=[['add','Aggiungi'],['photo','Foto'],['adjust','Regola'],['style','Stile'],['text','Testo'],['layers','Livelli'],['collage','Collage'],['canvas','Tela']];
+const TABS=[['add','Aggiungi'],['photo','Foto'],['fit','Adatta'],['adjust','Regola'],['style','Stile'],['text','Testo'],['layers','Livelli'],['collage','Collage'],['canvas','Tela']];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 let doc=newDoc(),sel=null,tab='add',panMode=false,guides=[],lastTap={id:null,t:0};
 let colPrefs={fmt:'1:1',lay:'2v'};
 let hist=[],fut=[];
-function newDoc(){return{w:1080,h:1080,bg:'#ffffff',layers:[],fresh:true,collage:null}}
+function newDoc(){return{w:1080,h:1080,bg:'#ffffff',layers:[],fresh:true,collage:null,fit:null}}
 function base(){return{id:'L'+Date.now().toString(36)+(nid++),op:100,visible:true,rot:0,radius:0,bw:0,bc:'#ffffff',sa:0,sb:30,sx:0,sy:12,sc:'#000000',vig:0,fade:'none',fa:40}}
 const find=id=>doc.layers.find(l=>l.id===id);
 
@@ -326,7 +326,7 @@ function ubtn(){$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length
 $('#undo').onclick=undo;$('#redo').onclick=redo;
 
 /* ---------- pannello ---------- */
-function tgt(k){if(k.startsWith('doc.'))return[doc,k.slice(4)];if(k.startsWith('col.'))return[doc.collage,k.slice(4)];return[find(sel),k]}
+function tgt(k){if(k.startsWith('doc.'))return[doc,k.slice(4)];if(k.startsWith('col.'))return[doc.collage,k.slice(4)];if(k.startsWith('fit.'))return[doc.fit,k.slice(4)];return[find(sel),k]}
 function get(k){let[o,p]=tgt(k);for(const q of p.split('.'))o=o==null?o:o[q];return o}
 function set(k,v){let[o,p]=tgt(k);if(!o)return;const ps=p.split('.');while(ps.length>1)o=o[ps.shift()];o[ps[0]]=v}
 const fmtv=(v,st)=>st<1?(+v).toFixed(st<.1?2:1):Math.round(v);
@@ -346,12 +346,20 @@ $('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');i
 function renderPanel(){
  const L=find(sel);let h='';
  if(tab==='add'){
-  h=`<div class="g4" style="margin-top:0">${B('pick','Foto','pri')}${B('addText','Testo')}${B('addRect','Rettangolo')}${B('addCircle','Cerchio')}</div><h4>Adesivi</h4><div class="emo">${EMOJI.map(e=>`<button data-act="emoji" data-v="${e}">${e}</button>`).join('')}</div>`;
+  h=`<div class="g4" style="margin-top:0">${B('pick','Foto','pri')}${B('addText','Testo')}${B('addRect','Rettangolo')}${B('addCircle','Cerchio')}</div>`;
  }else if(tab==='photo'){
   if(!L||L.type!=='image')h=hint('Tocca una foto sulla tela per ritagliarla, capovolgerla o togliere lo sfondo.');
   else h=`<h4>Formato del riquadro</h4><div class="chips">${ASP.map(([v,l])=>chip('aspect',v,l,false)).join('')}</div>
   ${sl('Zoom','zoom',1,4,.01)}${sl('Orizzontale','px',-1,1,.01)}${sl('Verticale','py',-1,1,.01)}
   <div class="g2">${B('panmode',panMode?'Il dito sposta la foto':'Il dito sposta il riquadro',panMode?'on':'')}${B('flip','Capovolgi')}${B('fillDoc','Riempi la tela')}${L.cut?B('restore','Ripristina sfondo'):B('bg','Rimuovi sfondo','pri')}</div>`;
+ }else if(tab==='fit'){
+  const T=(L&&L.type==='image')?L:(doc.fit&&find(doc.fit.id))||doc.layers.find(l=>l.type==='image'&&!(doc.fit&&l.id===doc.fit.bgId));
+  if(!T)h=hint('Apri una foto: qui la fai entrare intera in un formato a scelta, senza tagliarla.');
+  else{const F=doc.fit&&doc.fit.id===T.id?doc.fit:null;
+  h=`<h4 style="margin-top:2px">Formato</h4><div class="chips">${FITR.map(([v,l])=>chip('fitr',v,l,F&&F.r===v)).join('')}</div>`+
+  (F?`<h4>Riempi lo spazio con</h4><div class="chips">${chip('fitm','color','Un colore',F.mode==='color')}${chip('fitm','blur','La foto sfocata',F.mode==='blur')}</div>
+  ${F.mode==='color'?col('Colore','doc.bg'):sl('Sfocatura','fit.blur',2,20)}${sl('Margine','fit.pad',0,30,1,'%')}
+  <div class="g2">${B('fitoff','Togli adatta')}</div>`:hint('Scegli un formato: la foto resta intera e lo spazio in più si riempie.'));}
  }else if(tab==='adjust'){
   if(!L||L.type!=='image')h=hint('Tocca una foto sulla tela per regolare luce e colori.');
   else h=`<h4 style="margin-top:2px">Filtri pronti</h4><div class="chips">${PRE.map(([k,l])=>chip('preset',k,l,false)).join('')}</div>
@@ -387,7 +395,7 @@ function renderPanel(){
 function syncPanel(){for(const i of panel.querySelectorAll('input[type=range][data-k]')){const v=get(i.dataset.k);if(v==null)continue;i.value=v;const o=i.nextElementSibling;if(o)o.textContent=fmtv(v,+i.step)+(i.dataset.u||'')}}
 panel.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(!k)return;const v=t.type==='checkbox'?t.checked:t.type==='range'?+t.value:t.value;set(k,v);
  if(t.type==='range'){const o=t.nextElementSibling;if(o)o.textContent=fmtv(v,+t.step)+(t.dataset.u||'')}
- if(k.startsWith('col.'))relayout();if(k==='doc.bg'&&doc.collage==null)doc.fresh=false;
+ if(k.startsWith('col.'))relayout();if(k.startsWith('fit.')){applyFit();fit()}if(k==='doc.bg'&&doc.collage==null)doc.fresh=false;
  if(t.dataset.re)renderPanel();draw()});
 panel.addEventListener('change',e=>{if(e.target.dataset.k)commit()});
 
@@ -407,7 +415,7 @@ async function makeCollage(files){
  const cells=LAYS[colPrefs.lay],F=FMT.find(f=>f[0]===colPrefs.fmt);files=[...files].slice(0,cells.length);if(!files.length)return;
  busy('Preparo il collage…',0);const ids=[];
  try{for(const f of files){try{ids.push(storeImg(await loadImg(f),1800))}catch(_){}busy('Preparo il collage…',ids.length/files.length)}}finally{busy(null)}
- doc={w:F[2],h:F[3],bg:doc.bg||'#ffffff',layers:[],fresh:false,collage:{lay:colPrefs.lay,gap:16,margin:16,radius:0,ids:[]}};
+ doc={w:F[2],h:F[3],bg:doc.bg||'#ffffff',layers:[],fresh:false,fit:null,collage:{lay:colPrefs.lay,gap:16,margin:16,radius:0,ids:[]}};
  for(const id of ids){const L=layerFromImg(id,100,100,0,0);doc.layers.push(L);doc.collage.ids.push(L.id)}
  relayout();sel=null;panMode=true;commit();renderPanel();fit();
  if(files.length>ids.length)toast('Alcuni file non si sono aperti.');else toast('Fatto. Il dito ora sposta la foto dentro la sua casella.')}
@@ -431,6 +439,16 @@ const FRAMES=[['nessuna','Nessuna'],['bianca','Bianca'],['nera','Nera'],['sottil
 function frameOn(L,k){const m=Math.min(L.w,L.h);
  const t={nessuna:[0,0,'#ffffff',0],bianca:[.025,.07,'#ffffff',35],nera:[.025,.07,'#111111',35],sottile:[.01,.05,'#ffffff',30],spessa:[.05,.08,'#ffffff',40],tonda:[.03,.2,'#ffffff',35]}[k];
  L.bw=Math.round(m*t[0]);L.radius=Math.round(m*t[1]);L.bc=t[2];L.sa=t[3];L.sb=Math.round(m*.04);L.sx=0;L.sy=Math.round(m*.015)}
+const FITR=[['orig','Originale'],['1','1:1'],['0.8','4:5'],['0.75','3:4'],['0.5625','9:16'],['1.7778','16:9'],['1.3333','4:3']];
+function applyFit(){const F=doc.fit;if(!F)return;const L=find(F.id);if(!L){doc.fit=null;return}const im=imgs.get(L.src);
+ const ia=im.width/im.height,r=F.r==='orig'?ia:+F.r,bs=Math.min(2400,Math.max(1080,im.width,im.height));
+ const W=Math.round(r>=1?bs:bs*r),H=Math.round(r>=1?bs/r:bs);doc.w=W;doc.h=H;doc.fresh=false;doc.collage=null;
+ const p=F.pad/100,aw=W*(1-2*p),ah=H*(1-2*p),k=Math.min(aw/im.width,ah/im.height);
+ Object.assign(L,{w:im.width*k,h:im.height*k,x:W/2,y:H/2,rot:0,zoom:1,px:0,py:0});
+ let B=F.bgId&&find(F.bgId);
+ if(F.mode==='blur'){if(!B){B={...layerFromImg(L.src,W,H,W/2,H/2)};B.id=base().id;F.bgId=B.id;doc.layers.unshift(B)}
+  Object.assign(B,{src:L.orig||L.src,flip:L.flip,w:W,h:H,x:W/2,y:H/2,rot:0,zoom:1,px:0,py:0,visible:true});B.f={...F0,bl:F.blur,b:-12}}
+ else if(B){doc.layers=doc.layers.filter(l=>l.id!==B.id);cache.delete(B.id);F.bgId=null}}
 function resize(w,h){const dx=(w-doc.w)/2,dy=(h-doc.h)/2;doc.w=w;doc.h=h;doc.fresh=false;if(doc.collage)relayout();else for(const L of doc.layers){L.x+=dx;L.y+=dy}commit();renderPanel();fit()}
 
 const acts={
@@ -448,6 +466,9 @@ const acts={
  restore:()=>{const L=find(sel);if(L.orig){L.src=L.orig;L.orig=null;L.cut=false;commit();renderPanel();draw()}},
  preset:v=>{const L=find(sel),p=PRE.find(q=>q[0]===v);L.f={...F0,...p[2]};L.vig=p[3];commit();renderPanel();draw()},
  resetf:()=>{const L=find(sel);L.f={...F0};L.vig=0;commit();renderPanel();draw()},
+ fitr:v=>{const L=find(sel),T=(L&&L.type==='image')?L:(doc.fit&&find(doc.fit.id))||doc.layers.find(l=>l.type==='image');if(!T)return;if(!doc.fit||doc.fit.id!==T.id){if(doc.fit&&doc.fit.bgId){doc.layers=doc.layers.filter(l=>l.id!==doc.fit.bgId)}doc.fit={id:T.id,r:v,mode:'color',pad:0,blur:10,bgId:null};if(!doc.bg)doc.bg='#ffffff'}else doc.fit.r=v;sel=T.id;applyFit();commit();renderPanel();fit()},
+ fitm:v=>{doc.fit.mode=v;applyFit();commit();renderPanel();draw()},
+ fitoff:()=>{const F=doc.fit;if(F.bgId)doc.layers=doc.layers.filter(l=>l.id!==F.bgId);doc.fit=null;commit();renderPanel();draw()},
  frame:v=>{frameOn(find(sel),v);commit();renderPanel();draw()},
  fade:v=>{find(sel).fade=v;commit();renderPanel();draw()},
  font:v=>{find(sel).font=v;loadFont(v);commit();renderPanel();draw()},
@@ -459,7 +480,7 @@ const acts={
  ldn:v=>{const i=doc.layers.findIndex(l=>l.id===v);if(i>0){[doc.layers[i],doc.layers[i-1]]=[doc.layers[i-1],doc.layers[i]];commit();renderPanel();draw()}},
  lvis:v=>{const L=find(v);L.visible=!L.visible;commit();renderPanel();draw()},
  ldup:v=>{const L=JSON.parse(JSON.stringify(find(v)));L.id=base().id;L.x+=30;L.y+=30;const i=doc.layers.findIndex(l=>l.id===v);doc.layers.splice(i+1,0,L);sel=L.id;commit();renderPanel();draw()},
- ldel:v=>{doc.layers=doc.layers.filter(l=>l.id!==v);cache.delete(v);if(doc.collage)doc.collage.ids=doc.collage.ids.filter(i=>i!==v);if(sel===v)sel=null;commit();renderPanel();draw()},
+ ldel:v=>{doc.layers=doc.layers.filter(l=>l.id!==v);cache.delete(v);if(doc.collage)doc.collage.ids=doc.collage.ids.filter(i=>i!==v);if(doc.fit&&doc.fit.id===v){if(doc.fit.bgId)doc.layers=doc.layers.filter(l=>l.id!==doc.fit.bgId);doc.fit=null}if(doc.fit&&doc.fit.bgId===v)doc.fit.bgId=null,doc.fit.mode='color';if(sel===v)sel=null;commit();renderPanel();draw()},
  cfmt:v=>{colPrefs.fmt=v;renderPanel()},
  clay:v=>{colPrefs.lay=v;renderPanel()},
  cpick:()=>$('#fCol').click(),
