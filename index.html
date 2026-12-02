@@ -152,7 +152,7 @@ textarea{width:100%;font:16px/1.35 Figtree,system-ui,sans-serif;color:var(--ink)
 <div id="busy" hidden><div class="card"><h3 id="busyT">Un momento…</h3><div class="bar"><i id="busyB"></i></div></div></div>
 <div id="modal" hidden><div class="card">
  <h3>Salva immagine</h3>
- <div class="chips" id="fmts"><button data-fmt="jpg">JPEG</button><button data-fmt="png">PNG, con trasparenza</button></div>
+ <div class="chips" id="fmts"><button data-fmt="png">PNG, massima qualità</button><button data-fmt="jpg">JPEG, più leggero</button></div>
  <img id="prev" alt="Anteprima dell'immagine finita">
  <p class="note" id="mnote"></p>
  <div class="acts2">
@@ -219,9 +219,9 @@ const find=id=>doc.layers.find(l=>l.id===id);
 /* ---------- immagini ---------- */
 function mk(w,h){const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c}
 function loadImg(blob){return new Promise((res,rej)=>{const u=URL.createObjectURL(blob),im=new Image();im.onload=()=>{res(im);setTimeout(()=>URL.revokeObjectURL(u),1000)};im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('img'))};im.src=u})}
-function storeImg(im,max=2048){const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height,k=Math.min(1,max/Math.max(iw,ih));const c=mk(iw*k,ih*k),x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height);return addCanvas(c)}
+function storeImg(im,max=2800){const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height,k=Math.min(1,max/Math.max(iw,ih));const c=mk(iw*k,ih*k),x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height);return addCanvas(c)}
 function addCanvas(c,alpha){if(alpha===undefined)alpha=hasAlpha(c);c._alpha=alpha;edgeColor(c);const id='i'+Date.now().toString(36)+(nid++);imgs.set(id,c);toImage(id,c);return id}
-async function toImage(id,c){try{const blob=await new Promise(r=>c.toBlob(r,c._alpha?'image/png':'image/jpeg',.95));if(!blob)return;
+async function toImage(id,c){try{const blob=await new Promise(r=>c.toBlob(r,'image/png'));if(!blob)return;
  const url=URL.createObjectURL(blob),img=new Image();img.src=url;await img.decode();
  img._alpha=c._alpha;img._ec=c._ec;img._url=url;
  if(imgs.get(id)===c){imgs.set(id,img);freeC(c)}else URL.revokeObjectURL(url)}catch(_){}}
@@ -679,7 +679,7 @@ document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(document.active
 const ccv=$('#ccv'),cx=ccv.getContext('2d');
 const CR=[['free','Libero'],['orig','Originale'],['1','1:1'],['0.8','4:5'],['0.75','3:4'],['0.5625','9:16'],['1.7778','16:9'],['1.5','3:2'],['1.3333','4:3']];
 let C=null;
-function flat(){const c=mk(doc.w,doc.h),x=c.getContext('2d');x.save();bdClip(x);if(doc.bg){x.fillStyle=doc.bg;x.fillRect(0,0,doc.w,doc.h)}withExport(()=>drawScene(x,1));drawBorder(x);x.restore();return c}
+function flat(K=1){const c=mk(doc.w*K,doc.h*K),x=c.getContext('2d');x.save();x.scale(K,K);bdClip(x);if(doc.bg){x.fillStyle=doc.bg;x.fillRect(0,0,doc.w,doc.h)}withExport(()=>drawScene(x,K));drawBorder(x);x.restore();return c}
 let cropTarget=null;
 function openCrop(L){if(L)cropTarget=L.id;const src=L?imgs.get(L.src):flat();C={L,whole:!L,src,r90:0,ang:0,flip:!!(L&&L.flip),ratio:'free',R:null,r:null,v:{s:1,ox:0,oy:0},g:null};buildR(true);
  $('#cAng').value=0;$('#cAngO').textContent='0°';renderRatios();renderMode();$('#crop').hidden=false;requestAnimationFrame(cfit)}
@@ -764,13 +764,17 @@ function busy(m,p){const b=$('#busy');if(m==null){b.hidden=true;return}b.hidden=
 
 /* ---------- salvataggio ---------- */
 let exp={fmt:'jpg',blob:null,url:null,file:null};
+function exportScale(){let k=1;for(const L of doc.layers){if(!L.visible||L.type!=='image')continue;const im=imgs.get(L.src);if(!im)continue;
+  const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height,vw=Math.max(1,L.w-2*(L.ins||0)),vh=Math.max(1,L.h-2*(L.ins||0));
+  k=Math.max(k,Math.min(iw/vw,ih/vh)/(L.zoom||1))}
+ return Math.max(1,Math.min(k,3,4000/Math.max(doc.w,doc.h)))}
 async function render(){
- const c=mk(doc.w,doc.h),x=c.getContext('2d');bdClip(x);
+ const K=exportScale(),c=mk(doc.w*K,doc.h*K),x=c.getContext('2d');x.scale(K,K);bdClip(x);
  if(doc.bg)x.fillStyle=doc.bg;else if(exp.fmt==='jpg')x.fillStyle='#ffffff';
  if(doc.bg||exp.fmt==='jpg')x.fillRect(0,0,doc.w,doc.h);
- withExport(()=>drawScene(x,1));drawBorder(x);
+ withExport(()=>drawScene(x,K));drawBorder(x);
  const type=exp.fmt==='png'?'image/png':'image/jpeg';
- const blob=await new Promise(r=>c.toBlob(r,type,.92));
+ const blob=await new Promise(r=>c.toBlob(r,type,.95));exp.w=c.width;exp.h=c.height;freeC(c);
  if(exp.url)URL.revokeObjectURL(exp.url);
  exp.blob=blob;exp.url=URL.createObjectURL(blob);
  const d=new Date(),p=n=>String(n).padStart(2,'0');
@@ -779,10 +783,10 @@ async function render(){
  for(const b of $('#fmts').children)b.classList.toggle('on',b.dataset.fmt===exp.fmt);
  const canShare=!!(navigator.canShare&&navigator.canShare({files:[exp.file]}));
  $('#share').hidden=!canShare;
- $('#mnote').textContent=(exp.fmt==='png'?'PNG conserva le parti trasparenti. ':'JPEG pesa meno; le parti trasparenti diventano bianche. ')+`${doc.w} × ${doc.h} px, ${blob.size>1048576?(blob.size/1048576).toFixed(1)+' MB':Math.max(1,Math.round(blob.size/1024))+' KB'}. Se i pulsanti non funzionano, tieni il dito sull'anteprima e scegli «Salva nelle Foto».`}
+ $('#mnote').textContent=(exp.fmt==='png'?'PNG: massima nitidezza, testo pulito, conserva la trasparenza. ':'JPEG: file più leggero, ma il testo perde un po\' di nitidezza e le parti trasparenti diventano bianche. ')+`${exp.w} × ${exp.h} px, ${blob.size>1048576?(blob.size/1048576).toFixed(1)+' MB':Math.max(1,Math.round(blob.size/1024))+' KB'}. Se i pulsanti non funzionano, tieni il dito sull'anteprima e scegli «Salva nelle Foto».`}
 $('#save').onclick=async()=>{if(!doc.layers.length){toast('Prima apri una foto o aggiungi un testo.');return}
  const L=find(sel);sel=null;draw();if(L)sel=L.id;
- exp.fmt=!doc.bg||(doc.border&&doc.border.r>0)||doc.layers.some(l=>l.visible&&isAlpha(l))?'png':'jpg';
+ exp.fmt='png';
  $('#modal').hidden=false;busy('Preparo l\'immagine…',.5);try{await render()}finally{busy(null)}};
 $('#fmts').addEventListener('click',async e=>{const b=e.target.closest('[data-fmt]');if(!b)return;exp.fmt=b.dataset.fmt;await render()});
 $('#share').onclick=async()=>{try{await navigator.share({files:[exp.file]})}catch(err){if(err&&err.name!=='AbortError')toast('Condivisione non riuscita. Prova con «Scarica il file».')}};
@@ -796,7 +800,7 @@ $('#apply').onclick=()=>{
  const vis=doc.layers.filter(l=>l.visible);
  if(vis.length===1&&!doc.border&&!doc.fit&&vis[0].type==='image'&&vis[0].x===doc.w/2&&vis[0].y===doc.h/2&&Math.round(vis[0].w)===doc.w&&Math.round(vis[0].h)===doc.h&&!vis[0].rot&&vis[0].op===100&&!vis[0].bw&&!vis[0].radius&&!vis[0].sa){toast('C\'è già un\'unica foto: niente da unire.');return}
  busy('Unisco tutto in una foto…',.5);
- setTimeout(()=>{try{const f=flat(),c=mk(f.width,f.height);c.getContext('2d').drawImage(f,0,0);freeC(f);
+ setTimeout(()=>{try{const K=Math.min(exportScale(),2800/Math.max(doc.w,doc.h)),f=flat(Math.max(1,K)),c=mk(f.width,f.height);c.getContext('2d').drawImage(f,0,0);freeC(f);
   const id=addCanvas(c,!doc.bg||(doc.border&&doc.border.r>0)?hasAlpha(c):false);
   doc={w:c.width,h:c.height,bg:doc.bg,layers:[],fresh:false,collage:null,fit:null,border:null};
   const L=layerFromImg(id,c.width,c.height,c.width/2,c.height/2);L.keep=false;doc.layers.push(L);
