@@ -216,7 +216,7 @@ const find=id=>doc.layers.find(l=>l.id===id);
 /* ---------- immagini ---------- */
 function mk(w,h){const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c}
 function loadImg(blob){return new Promise((res,rej)=>{const u=URL.createObjectURL(blob),im=new Image();im.onload=()=>{res(im);setTimeout(()=>URL.revokeObjectURL(u),1000)};im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('img'))};im.src=u})}
-function storeImg(im,max=2400){const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height,k=Math.min(1,max/Math.max(iw,ih));const c=mk(iw*k,ih*k),x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height);c._alpha=hasAlpha(c);const id='i'+Date.now().toString(36)+(nid++);imgs.set(id,c);return id}
+function storeImg(im,max=2048){const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height,k=Math.min(1,max/Math.max(iw,ih));const c=mk(iw*k,ih*k),x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,c.width,c.height);c._alpha=hasAlpha(c);const id='i'+Date.now().toString(36)+(nid++);imgs.set(id,c);return id}
 function hasAlpha(c){try{const t=mk(64,64),x=t.getContext('2d');x.drawImage(c,0,0,64,64);const d=x.getImageData(0,0,64,64).data;for(let i=3;i<d.length;i+=4)if(d[i]<250)return true}catch(_){}return false}
 const isAlpha=L=>L&&L.type==='image'&&(L.cut||!!(imgs.get(L.src)||{})._alpha);
 
@@ -257,13 +257,19 @@ function drawText(L,x,W,H){
 
 /* ---------- contenuto dei livelli (con cache) ---------- */
 const cache=new Map(),cache2=new Map();let LIVE=false;
-function content(L){
+function freeC(c){if(c&&c.width){c.width=0;c.height=0}}
+let EXPORT=false;
+function withExport(fn){EXPORT=true;try{return fn()}finally{EXPORT=false}}
+function capS(L,S){return Math.min(S,4096/Math.max(L.w,L.h,1),Math.sqrt(16e6/Math.max(1,L.w*L.h)))}
+function content(L,S=1){
  if(L.type==='text')layoutText(L);
- const key=JSON.stringify([L.keep,L.padc,L.ver,L.oval,L.type,Math.round(L.w),Math.round(L.h),L.src,L.zoom,L.px,L.py,L.flip,L.f,L.radius,L.bw,L.bc,L.vig,L.fade,L.fa,L.fill,L.text,L.font,L.size,L.color,L.bold,L.ital,L.align,L.tw,L.tc,L.box,L.boxc,L.boxa]);
+ S=capS(L,S);
+ const key=S.toFixed(3)+JSON.stringify([L.keep,L.padc,L.ver,L.oval,L.type,Math.round(L.w),Math.round(L.h),L.src,L.zoom,L.px,L.py,L.flip,L.f,L.radius,L.bw,L.bc,L.vig,L.fade,L.fa,L.fill,L.text,L.font,L.size,L.color,L.bold,L.ital,L.align,L.tw,L.tc,L.box,L.boxc,L.boxa]);
+ if(EXPORT)return build(L,S);
  const e=cache.get(L.id);if(e&&(e.key===key||(LIVE&&e.c)))return e.c;
- const c=build(L);cache.set(L.id,{key,c});return c}
-function build(L){
- const c=mk(L.w,L.h),x=c.getContext('2d'),W=c.width,H=c.height;
+ const c=build(L,S);if(e)freeC(e.c);cache.set(L.id,{key,c});return c}
+function build(L,S=1){
+ const c=mk(L.w*S,L.h*S),x=c.getContext('2d'),W=L.w,H=L.h;if(!x){memWarn();return c}x.scale(S,S);
  if(L.type==='text'){drawText(L,x,W,H);return c}
  if(L.type==='paint'){paintStrokes(L,x);return c}
  x.save();rr(x,0,0,W,H,L.radius);x.clip();
@@ -276,10 +282,10 @@ function build(L){
    x.save();x.beginPath();x.rect(ins,ins,IW,IH);x.clip();L._clip=1}
   else{s=Math.max(W/iw,H/ih)*L.zoom;dw=iw*s;dh=ih*s;dx=(W-dw)/2+L.px*(dw-W)/2;dy=(H-dh)/2+L.py*(dh-H)/2}
   let src=im;
-  if(L.f.bl>0){const k=1+L.f.bl*.7,t=mk(dw/k,dh/k),tx=t.getContext('2d');tx.imageSmoothingQuality='high';tx.drawImage(im,0,0,t.width,t.height);src=t}
+  if(L.f.bl>0){const k=1+L.f.bl*.7,t=mk(dw*S/k,dh*S/k),tx=t.getContext('2d');tx.imageSmoothingQuality='high';tx.drawImage(im,0,0,t.width,t.height);src=t}
   x.imageSmoothingQuality='high';
   x.save();if(L.flip){x.translate(W,0);x.scale(-1,1)}x.drawImage(src,L.flip?W-dx-dw:dx,dy,dw,dh);x.restore();if(L._clip){x.restore();L._clip=0}
-  const m=fmatrix(L.f);if(!isId(m))applyM(c,m);
+  const m=fmatrix(L.f);if(!isId(m))applyM(c,m);if(src!==im)freeC(src);
  }else if(L.oval){x.fillStyle=L.fill;x.beginPath();x.ellipse(W/2,H/2,W/2,H/2,0,0,Math.PI*2);x.fill()}else{x.fillStyle=L.fill;x.fillRect(0,0,W,H)}
  if(L.vig>0){x.globalCompositeOperation='source-atop';const g=x.createRadialGradient(W/2,H/2,Math.min(W,H)*.22,W/2,H/2,Math.hypot(W,H)/2);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,`rgba(0,0,0,${L.vig/100})`);x.fillStyle=g;x.fillRect(0,0,W,H)}
  if(L.fade!=='none'&&L.fa>0){x.globalCompositeOperation='destination-out';const p={top:[0,0,0,H],bottom:[0,H,0,0],left:[0,0,W,0],right:[W,0,0,0]}[L.fade];const g=x.createLinearGradient(p[0],p[1],p[2],p[3]);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(Math.min(.99,L.fa/100),'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,W,H)}
@@ -293,17 +299,19 @@ function paintStrokes(L,x){x.lineCap='round';x.lineJoin='round';
   if(p.length<4){x.beginPath();x.arc(p[0],p[1],st.w/2,0,Math.PI*2);x.fill();continue}
   x.beginPath();x.moveTo(p[0],p[1]);for(let i=2;i<p.length-2;i+=2){const mx_=(p[i]+p[i+2])/2,my_=(p[i+1]+p[i+3])/2;x.quadraticCurveTo(p[i],p[i+1],mx_,my_)}x.lineTo(p[p.length-2],p[p.length-1]);x.stroke()}
  x.globalCompositeOperation='source-over';x.globalAlpha=1}
-function baked(L,S){const base=content(L),k1=cache.get(L.id).key;
- const p=L.sa>0?L.sb*1.6+Math.max(Math.abs(L.sx),Math.abs(L.sy)):0;
- const key=k1+'|'+[L.sa,L.sb,L.sx,L.sy,L.sc,S.toFixed(4)].join(',');
- const e=cache2.get(L.id);if(e&&(e.key===key||(LIVE&&e.c)))return e;
- const c=mk((L.w+2*p)*S,(L.h+2*p)*S),x=c.getContext('2d');x.imageSmoothingQuality='high';
- if(L.sa>0){x.shadowColor=hexA(L.sc,L.sa/100);x.shadowBlur=L.sb*S;x.shadowOffsetX=L.sx*S;x.shadowOffsetY=L.sy*S}
- x.drawImage(base,p*S,p*S,L.w*S,L.h*S);const r={key,c,p};cache2.set(L.id,r);return r}
+function baked(L,S){const base=content(L,S);
+ if(!(L.sa>0)){const e=cache2.get(L.id);if(e&&!EXPORT){freeC(e.c);cache2.delete(L.id)}return{c:base,p:0,base}}
+ S=capS(L,S);const p=L.sb*1.6+Math.max(Math.abs(L.sx),Math.abs(L.sy));
+ const key=(EXPORT?'':cache.get(L.id).key)+'|'+[L.sa,L.sb,L.sx,L.sy,L.sc,S.toFixed(4)].join(',');
+ const e=cache2.get(L.id);if(!EXPORT&&e&&(e.key===key||(LIVE&&e.c)))return e;
+ const c=mk((L.w+2*p)*S,(L.h+2*p)*S),x=c.getContext('2d');if(!x){memWarn();return{c:base,p:0,base}}x.imageSmoothingQuality='high';
+ x.shadowColor=hexA(L.sc,L.sa/100);x.shadowBlur=L.sb*S;x.shadowOffsetX=L.sx*S;x.shadowOffsetY=L.sy*S;
+ x.drawImage(base,p*S,p*S,L.w*S,L.h*S);const r={key,c,p,base};if(!EXPORT){if(e)freeC(e.c);cache2.set(L.id,r)}return r}
 function drawScene(x,s){
  for(const L of doc.layers){if(!L.visible)continue;const e=baked(L,s);
   x.save();x.translate(L.x,L.y);x.rotate(L.rot*Math.PI/180);x.globalAlpha=L.op/100;
-  x.drawImage(e.c,-L.w/2-e.p,-L.h/2-e.p,L.w+2*e.p,L.h+2*e.p);x.restore()}}
+  x.drawImage(e.c,-L.w/2-e.p,-L.h/2-e.p,L.w+2*e.p,L.h+2*e.p);x.restore();
+  if(EXPORT){if(e.c!==e.base)freeC(e.c);freeC(e.base)}}}
 function drawSceneOld(x,s){
  for(const L of doc.layers){if(!L.visible)continue;const c=content(L);
   x.save();x.translate(L.x,L.y);x.rotate(L.rot*Math.PI/180);x.globalAlpha=L.op/100;
@@ -372,9 +380,9 @@ cv.addEventListener('pointerdown',e=>{
  const p=evDoc(e);ptrs.set(e.pointerId,p);
  if(ptrs.size===2){const L=find(sel);if(L){const[a,b]=[...ptrs.values()];G={m:'pinch',L,moved:true,d0:Math.hypot(b.x-a.x,b.y-a.y)||1,a0:Math.atan2(b.y-a.y,b.x-a.x),mid:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},s:snapL(L)}}return}
  if(ptrs.size>2)return;
- if(pickMode){const c=mk(doc.w,doc.h),x=c.getContext('2d');drawScene(x,1);const px=clamp(Math.round(p.x),0,doc.w-1),py=clamp(Math.round(p.y),0,doc.h-1),d=x.getImageData(px,py,1,1).data;
+ if(pickMode){const c=mk(doc.w,doc.h),x=c.getContext('2d');withExport(()=>drawScene(x,1));const px=clamp(Math.round(p.x),0,doc.w-1),py=clamp(Math.round(p.y),0,doc.h-1),d=x.getImageData(px,py,1,1).data;
   if(d[3]>0){const hx='#'+[d[0],d[1],d[2]].map(v=>v.toString(16).padStart(2,'0')).join('');if(pickFor==='draw')DS.color=hx;else{doc.bg=hx;if(doc.fit&&doc.fit.mode!=='color'){doc.fit.mode='color';applyFit(false)}commit()}}else toast('Lì non c\'è colore: tocca sopra la foto.');
-  pickMode=false;ptrs.delete(e.pointerId);renderPanel();draw();return}
+  pickMode=false;freeC(c);ptrs.delete(e.pointerId);renderPanel();draw();return}
  const L=find(sel);
  if(L&&L.visible&&!(panMode&&L.type==='image'))for(const h of handles(L))if(Math.hypot(h.x-p.x,h.y-p.y)<26/V.s){if(h.k==='del'){ptrs.delete(e.pointerId);acts.ldel(L.id);toast('Elemento eliminato. Con Annulla lo rimetti.');return}G={m:h.k,L,p0:p,s:snapL(L)};return}
  const hit=hitTest(p);
@@ -406,7 +414,16 @@ document.addEventListener('gesturestart',e=>e.preventDefault());
 /* ---------- cronologia ---------- */
 const ser=()=>JSON.stringify(doc,(k,v)=>k[0]==='_'?undefined:v);
 let cur=ser();
-function commit(){const s=ser();if(s===cur)return;hist.push(cur);if(hist.length>80)hist.shift();fut=[];cur=s;ubtn()}
+function commit(){const s=ser();if(s===cur)return;hist.push(cur);if(hist.length>30)hist.shift();fut=[];cur=s;prune();
+ while(memMB()>200&&hist.length>2){hist.shift();prune()}ubtn()}
+function memMB(){let t=0;for(const c of imgs.values())t+=c.width*c.height;for(const e of cache.values())t+=e.c.width*e.c.height;for(const e of cache2.values())t+=e.c.width*e.c.height;return t*4/1048576}
+function prune(){const all=hist.join('\n')+cur+fut.join('\n');
+ for(const[id,c]of imgs)if(!all.includes('"'+id+'"')){freeC(c);imgs.delete(id)}
+ const ids=new Set(doc.layers.map(l=>l.id));
+ for(const[id,e]of cache)if(!ids.has(id)){freeC(e.c);cache.delete(id)}
+ for(const[id,e]of cache2)if(!ids.has(id)){freeC(e.c);cache2.delete(id)}}
+function clearCaches(){for(const e of cache.values())freeC(e.c);for(const e of cache2.values())freeC(e.c);cache.clear();cache2.clear()}
+let memT=0;function memWarn(){if(Date.now()-memT<8000)return;memT=Date.now();toast('Memoria quasi piena: premi Applica per unire tutto, oppure salva e ricomincia.')}
 function undo(){if(!hist.length)return;fut.push(cur);cur=hist.pop();doc=JSON.parse(cur);after()}
 function redo(){if(!fut.length)return;hist.push(cur);cur=fut.pop();doc=JSON.parse(cur);after()}
 function after(){VZ={z:1,x:0,y:0};if(sel&&!find(sel))sel=null;fit();renderPanel();ubtn()}
@@ -647,14 +664,14 @@ document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(document.active
 const ccv=$('#ccv'),cx=ccv.getContext('2d');
 const CR=[['free','Libero'],['orig','Originale'],['1','1:1'],['0.8','4:5'],['0.75','3:4'],['0.5625','9:16'],['1.7778','16:9'],['1.5','3:2'],['1.3333','4:3']];
 let C=null;
-function flat(){const c=mk(doc.w,doc.h),x=c.getContext('2d');x.save();bdClip(x);if(doc.bg){x.fillStyle=doc.bg;x.fillRect(0,0,doc.w,doc.h)}drawScene(x,1);drawBorder(x);x.restore();return c}
+function flat(){const c=mk(doc.w,doc.h),x=c.getContext('2d');x.save();bdClip(x);if(doc.bg){x.fillStyle=doc.bg;x.fillRect(0,0,doc.w,doc.h)}withExport(()=>drawScene(x,1));drawBorder(x);x.restore();return c}
 let cropTarget=null;
 function openCrop(L){if(L)cropTarget=L.id;const src=L?imgs.get(L.src):flat();C={L,whole:!L,src,r90:0,ang:0,flip:!!(L&&L.flip),ratio:'free',R:null,r:null,v:{s:1,ox:0,oy:0},g:null};buildR(true);
  $('#cAng').value=0;$('#cAngO').textContent='0°';renderRatios();renderMode();$('#crop').hidden=false;requestAnimationFrame(cfit)}
 function renderMode(){const T=cropTarget&&find(cropTarget);const many=doc.layers.filter(l=>l.visible).length>1;
  $('#cMode').innerHTML=many&&T&&T.type==='image'?`<button data-cm="one" class="${C.L?'on':''}">Solo questo elemento</button><button data-cm="all" class="${C.L?'':'on'}">Tutta l'immagine</button>`:'';$('#cMode').hidden=!$('#cMode').innerHTML}
 $('#cMode').addEventListener('click',e=>{const b=e.target.closest('[data-cm]');if(!b)return;const T=find(cropTarget);if(b.dataset.cm==='one'&&T)openCrop(T);else{openCrop(null)}});
-function buildR(full){const s=C.src,q=C.r90%2===1,W=q?s.height:s.width,H=q?s.width:s.height,a=Math.abs(C.ang)*Math.PI/180,co=Math.cos(a),si=Math.sin(a);
+function buildR(full){if(C.R)freeC(C.R);const s=C.src,q=C.r90%2===1,W=q?s.height:s.width,H=q?s.width:s.height,a=Math.abs(C.ang)*Math.PI/180,co=Math.cos(a),si=Math.sin(a);
  const RW=Math.ceil(W*co+H*si),RH=Math.ceil(W*si+H*co),R=mk(RW,RH),x=R.getContext('2d');x.imageSmoothingQuality='high';
  x.translate(RW/2,RH/2);x.rotate((C.r90*90+C.ang)*Math.PI/180);if(C.flip)x.scale(-1,1);x.drawImage(s,-s.width/2,-s.height/2);C.R=R;
  const k=1/(co+si*Math.max(W/H,H/W)),iw=W*k,ih=H*k;C.inner={x:(RW-iw)/2,y:(RH-ih)/2,w:iw,h:ih};
@@ -700,7 +717,8 @@ $('#cRot').onclick=()=>{C.r90=(C.r90+1)%4;buildR(true);cfit()};
 $('#cFlip').onclick=()=>{C.flip=!C.flip;buildR(false);cdraw()};
 $('#cReset').onclick=()=>{C.r90=0;C.ang=0;C.flip=!!(C.L&&C.L.flip);C.ratio='free';$('#cAng').value=0;$('#cAngO').textContent='0°';buildR(true);renderRatios();cfit()};
 $('#cFull').onclick=()=>{C.r={...bounds()};if(C.ratio!=='free')setRatio(C.ratio,false);cdraw()};
-$('#cCancel').onclick=()=>{C=null;$('#crop').hidden=true};
+function cropDone(){if(C){freeC(C.R);if(C.whole)freeC(C.src)}C=null;$('#crop').hidden=true}
+$('#cCancel').onclick=()=>cropDone();
 $('#cApply').onclick=()=>{const{L,R,r}=C,w=Math.max(1,Math.round(r.w)),h=Math.max(1,Math.round(r.h)),out=mk(w,h);out.getContext('2d').drawImage(R,-Math.round(r.x),-Math.round(r.y));
  if(C.whole){
   if(C.r90||C.ang||C.flip){ // con rotazione la composizione diventa un'unica immagine
@@ -709,7 +727,7 @@ $('#cApply').onclick=()=>{const{L,R,r}=C,w=Math.max(1,Math.round(r.w)),h=Math.ma
   }else{ // ritaglio della tela: i livelli restano modificabili
    const dx=Math.round(r.x),dy=Math.round(r.y);doc.w=w;doc.h=h;for(const l of doc.layers){l.x-=dx;l.y-=dy}
    doc.fit=null;doc.collage=null;if(doc.border)doc.border.grown=0;sel=null}
-  commit();C=null;$('#crop').hidden=true;renderPanel();fit();toast('Ritaglio applicato. Con Annulla torni indietro.');return}
+  commit();cropDone();renderPanel();fit();toast('Ritaglio applicato. Con Annulla torni indietro.');return}
  const id='i'+Date.now().toString(36)+(nid++);imgs.set(id,out);
  const others=doc.layers.filter(l=>l.id!==L.id&&!(doc.fit&&l.id===doc.fit.bgId)).length,isBase=!others&&!doc.collage&&!doc.fit;
  const oldIm=imgs.get(L.src),k=Math.max(L.w/oldIm.width,.02);
@@ -718,12 +736,12 @@ $('#cApply').onclick=()=>{const{L,R,r}=C,w=Math.max(1,Math.round(r.w)),h=Math.ma
  L.src=id;L.orig=null;L.flip=false;L.zoom=1;L.px=0;L.py=0;
  if(isBase){if(doc.border)doc.border.grown=0;const q=Math.min(1,2400/Math.max(w,h));doc.w=Math.round(w*q);doc.h=Math.round(h*q);Object.assign(L,{x:doc.w/2,y:doc.h/2,w:doc.w,h:doc.h,rot:0,ins:0})}
  else{L.w=w*k;L.h=h*k;L.ins=0;syncIns(L);if(simple){const a=L.rot*Math.PI/180,dx=ocx*k,dy=ocy*k;L.x+=dx*Math.cos(a)-dy*Math.sin(a);L.y+=dx*Math.sin(a)+dy*Math.cos(a)}}
- sel=L.id;commit();C=null;$('#crop').hidden=true;renderPanel();fit();toast('Ritaglio applicato. Con Annulla torni indietro.')};
+ sel=L.id;commit();cropDone();renderPanel();fit();toast('Ritaglio applicato. Con Annulla torni indietro.')};
 new ResizeObserver(()=>{if(C)cfit()}).observe($('#cStage'));
 
 /* ---------- caratteri ---------- */
-function loadFont(f){if(!document.fonts)return;document.fonts.load(`400 40px "${f}"`).then(()=>document.fonts.load(`700 40px "${f}"`)).then(()=>{cache.clear();cache2.clear();draw()}).catch(()=>{})}
-if(document.fonts)document.fonts.ready.then(()=>{cache.clear();cache2.clear();draw()});
+function loadFont(f){if(!document.fonts)return;document.fonts.load(`400 40px "${f}"`).then(()=>document.fonts.load(`700 40px "${f}"`)).then(()=>{clearCaches();draw()}).catch(()=>{})}
+if(document.fonts)document.fonts.ready.then(()=>{clearCaches();draw()});
 
 /* ---------- avvisi ---------- */
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),3200)}
@@ -735,7 +753,7 @@ async function render(){
  const c=mk(doc.w,doc.h),x=c.getContext('2d');bdClip(x);
  if(doc.bg)x.fillStyle=doc.bg;else if(exp.fmt==='jpg')x.fillStyle='#ffffff';
  if(doc.bg||exp.fmt==='jpg')x.fillRect(0,0,doc.w,doc.h);
- drawScene(x,1);drawBorder(x);cache2.clear();draw();
+ withExport(()=>drawScene(x,1));drawBorder(x);
  const type=exp.fmt==='png'?'image/png':'image/jpeg';
  const blob=await new Promise(r=>c.toBlob(r,type,.92));
  if(exp.url)URL.revokeObjectURL(exp.url);
@@ -763,24 +781,24 @@ $('#apply').onclick=()=>{
  const vis=doc.layers.filter(l=>l.visible);
  if(vis.length===1&&!doc.border&&!doc.fit&&vis[0].type==='image'&&vis[0].x===doc.w/2&&vis[0].y===doc.h/2&&Math.round(vis[0].w)===doc.w&&Math.round(vis[0].h)===doc.h&&!vis[0].rot&&vis[0].op===100&&!vis[0].bw&&!vis[0].radius&&!vis[0].sa){toast('C\'è già un\'unica foto: niente da unire.');return}
  busy('Unisco tutto in una foto…',.5);
- setTimeout(()=>{try{const f=flat(),c=mk(f.width,f.height);c.getContext('2d').drawImage(f,0,0);c._alpha=!doc.bg||(doc.border&&doc.border.r>0)?hasAlpha(c):false;
+ setTimeout(()=>{try{const f=flat(),c=mk(f.width,f.height);c.getContext('2d').drawImage(f,0,0);freeC(f);c._alpha=!doc.bg||(doc.border&&doc.border.r>0)?hasAlpha(c):false;
   const id='i'+Date.now().toString(36)+(nid++);imgs.set(id,c);
   doc={w:c.width,h:c.height,bg:doc.bg,layers:[],fresh:false,collage:null,fit:null,border:null};
   const L=layerFromImg(id,c.width,c.height,c.width/2,c.height/2);L.keep=false;doc.layers.push(L);
-  sel=null;panMode=false;cache.clear();cache2.clear();commit();setTab('add');fit();toast('Fatto: ora è un\'unica foto. Con Annulla torni ai livelli separati.')}
+  sel=null;panMode=false;clearCaches();commit();setTab('add');fit();toast('Fatto: ora è un\'unica foto. Con Annulla torni ai livelli separati.')}
   finally{busy(null)}},30)};
 
 /* ---------- ritorno all'inizio ---------- */
 $('#home').onclick=()=>{if(!doc.layers.length&&doc.fresh){setTab('add');return}$('#ask').hidden=false};
 $('#askNo').onclick=()=>{$('#ask').hidden=true};
 $('#ask').addEventListener('click',e=>{if(e.target.id==='ask')$('#ask').hidden=true});
-$('#askYes').onclick=()=>{$('#ask').hidden=true;doc=newDoc();sel=null;panMode=false;VZ={z:1,x:0,y:0};cache.clear();commit();setTab('add');fit()};
+$('#askYes').onclick=()=>{$('#ask').hidden=true;doc=newDoc();sel=null;panMode=false;VZ={z:1,x:0,y:0};clearCaches();commit();setTab('add');fit()};
 
 /* ---------- avvio ---------- */
 renderTabs();renderPanel();ubtn();
 const ro=new ResizeObserver(()=>fit());ro.observe($('#stage'));
 window.addEventListener('orientationchange',()=>setTimeout(fit,300));
-window.__bottega={get doc(){return doc},imgs,acts,addFiles,makeCollage};
+window.__bottega={get doc(){return doc},imgs,acts,addFiles,makeCollage,mem:()=>Math.round(memMB())};
 }
 </script>
 </body>
