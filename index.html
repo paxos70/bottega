@@ -162,6 +162,7 @@ textarea{width:100%;font:16px/1.35 Figtree,system-ui,sans-serif;color:var(--ink)
  <div class="cbar"><button class="btn" id="cCancel">Annulla</button><span id="cSize"></span><button class="btn pri" id="cApply">Applica</button></div>
  <div id="cStage"><canvas id="ccv"></canvas></div>
  <div class="cpanel">
+  <div class="chips" id="cMode" style="margin-bottom:8px"></div>
   <div class="chips" id="cRatios"></div>
   <label class="row"><span>Raddrizza</span><input type="range" id="cAng" min="-45" max="45" step="0.5" value="0"><output id="cAngO">0°</output></label>
   <div class="g4" style="margin-top:4px"><button class="btn" id="cRot">Ruota 90°</button><button class="btn" id="cFlip">Capovolgi</button><button class="btn" id="cReset">Ripristina</button><button class="btn" id="cFull">Tutta</button></div>
@@ -428,9 +429,10 @@ function laySvg(k){return`<svg viewBox="0 0 40 40">${LAYS[k].map(([x,y,w,h])=>`<
 function renderTabs(){$('#tabs').innerHTML=TABS.map(([k,l])=>`<button class="tb" role="tab" data-tab="${k}" aria-selected="${tab===k}">${ic(I[k])}${l}</button>`).join('')}
 function setTab(t){if(t!=='draw'&&(VZ.z!==1||VZ.x||VZ.y)){VZ={z:1,x:0,y:0};requestAnimationFrame(fit)}if(t==='draw'||t==='border'){sel=null;draw()}tab=t;renderTabs();renderPanel();panel.scrollTop=0}
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;const t=b.dataset.tab;
- if(t==='crop'&&doc.layers.length){const vis=doc.layers.filter(l=>l.visible);
+ if(t==='crop'&&doc.layers.length){const SL=find(sel);if(SL&&SL.type==='image'&&SL.visible&&!(doc.fit&&SL.id===doc.fit.bgId)){openCrop(SL);return}
+  const vis=doc.layers.filter(l=>l.visible);
   if(vis.length===1&&vis[0].type==='image'&&!doc.fit&&!doc.border){openCrop(vis[0]);return}
-  openCrop(null);return}
+  cropTarget=null;openCrop(null);return}
  setTab(t);
  if(t==='fit'&&!doc.fit){const T=mainImg();if(T)acts.fitr('1')}});
 function mainImg(){const L=find(sel);if(L&&L.type==='image'&&!(doc.fit&&L.id===doc.fit.bgId))return L;if(doc.fit&&find(doc.fit.id))return find(doc.fit.id);const a=doc.layers.filter(l=>l.type==='image'&&!(doc.fit&&l.id===doc.fit.bgId));return a.at(-1)||null}
@@ -645,8 +647,12 @@ const ccv=$('#ccv'),cx=ccv.getContext('2d');
 const CR=[['free','Libero'],['orig','Originale'],['1','1:1'],['0.8','4:5'],['0.75','3:4'],['0.5625','9:16'],['1.7778','16:9'],['1.5','3:2'],['1.3333','4:3']];
 let C=null;
 function flat(){const c=mk(doc.w,doc.h),x=c.getContext('2d');x.save();bdClip(x);if(doc.bg){x.fillStyle=doc.bg;x.fillRect(0,0,doc.w,doc.h)}drawScene(x,1);drawBorder(x);x.restore();return c}
-function openCrop(L){const src=L?imgs.get(L.src):flat();C={L,whole:!L,src,r90:0,ang:0,flip:!!(L&&L.flip),ratio:'free',R:null,r:null,v:{s:1,ox:0,oy:0},g:null};buildR(true);
- $('#cAng').value=0;$('#cAngO').textContent='0°';renderRatios();$('#crop').hidden=false;requestAnimationFrame(cfit)}
+let cropTarget=null;
+function openCrop(L){if(L)cropTarget=L.id;const src=L?imgs.get(L.src):flat();C={L,whole:!L,src,r90:0,ang:0,flip:!!(L&&L.flip),ratio:'free',R:null,r:null,v:{s:1,ox:0,oy:0},g:null};buildR(true);
+ $('#cAng').value=0;$('#cAngO').textContent='0°';renderRatios();renderMode();$('#crop').hidden=false;requestAnimationFrame(cfit)}
+function renderMode(){const T=cropTarget&&find(cropTarget);const many=doc.layers.filter(l=>l.visible).length>1;
+ $('#cMode').innerHTML=many&&T&&T.type==='image'?`<button data-cm="one" class="${C.L?'on':''}">Solo questo elemento</button><button data-cm="all" class="${C.L?'':'on'}">Tutta l'immagine</button>`:'';$('#cMode').hidden=!$('#cMode').innerHTML}
+$('#cMode').addEventListener('click',e=>{const b=e.target.closest('[data-cm]');if(!b)return;const T=find(cropTarget);if(b.dataset.cm==='one'&&T)openCrop(T);else{openCrop(null)}});
 function buildR(full){const s=C.src,q=C.r90%2===1,W=q?s.height:s.width,H=q?s.width:s.height,a=Math.abs(C.ang)*Math.PI/180,co=Math.cos(a),si=Math.sin(a);
  const RW=Math.ceil(W*co+H*si),RH=Math.ceil(W*si+H*co),R=mk(RW,RH),x=R.getContext('2d');x.imageSmoothingQuality='high';
  x.translate(RW/2,RH/2);x.rotate((C.r90*90+C.ang)*Math.PI/180);if(C.flip)x.scale(-1,1);x.drawImage(s,-s.width/2,-s.height/2);C.R=R;
