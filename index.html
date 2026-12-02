@@ -39,6 +39,8 @@ header{grid-area:top;display:flex;align-items:center;gap:8px;padding:calc(env(sa
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 #stage{grid-area:stage;position:relative;overflow:hidden;background:radial-gradient(circle at 50% 40%,#16181d,#0a0b0d 75%)}
 #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#vfull{position:absolute;top:12px;right:12px;z-index:2;background:rgba(26,28,33,.92);box-shadow:0 4px 14px rgba(0,0,0,.4)}
+#vfull[hidden]{display:none}
 #empty{position:absolute;inset:0;display:grid;place-content:center;gap:14px;text-align:center;padding:24px;pointer-events:none}
 #empty[hidden]{display:none}
 #empty h1{margin:0;font-size:clamp(26px,5vw,40px);line-height:1.05;font-weight:800;text-wrap:balance}
@@ -105,7 +107,7 @@ textarea{width:100%;font:16px/1.35 Figtree,system-ui,sans-serif;color:var(--ink)
 .sw button.on{border-color:var(--ac);box-shadow:0 0 0 2px var(--ac)}
 .sw .eye{display:grid;place-items:center;background:var(--pn2);color:var(--ink)}
 .sw .eye svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.sw input[type=color]{width:36px;height:36px;border-radius:50%;padding:0;border:2px solid var(--ln)}
+.sw input[type=color]{width:36px;height:36px;border-radius:50%;padding:3px;border:0;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)}
 @media (min-width:900px) and (min-aspect-ratio:1/1){
  #app{grid-template-columns:minmax(0,1fr) 370px;grid-template-rows:auto minmax(0,1fr);grid-template-areas:"top top" "stage side"}
  #side{border-top:0;border-left:1px solid var(--ln)}
@@ -128,6 +130,7 @@ textarea{width:100%;font:16px/1.35 Figtree,system-ui,sans-serif;color:var(--ink)
  </header>
  <main id="stage">
   <canvas id="cv"></canvas>
+  <button class="btn" id="vfull" hidden>Vista intera</button>
   <div id="empty">
    <h1>Apri una foto e mettiti al lavoro</h1>
    <p>Le foto restano sul tuo dispositivo. Niente pubblicità, niente account.</p>
@@ -324,7 +327,13 @@ function drawSceneOld(x,s){
   if(L.sa>0){x.shadowColor=hexA(L.sc,L.sa/100);x.shadowBlur=L.sb*s;x.shadowOffsetX=L.sx*s;x.shadowOffsetY=L.sy*s}
   x.drawImage(c,-L.w/2,-L.h/2,L.w,L.h);x.restore()}}
 let V={s:1,ox:0,oy:0,dpr:1};
-function fit(){const r=$('#stage').getBoundingClientRect();if(!r.width)return;const dpr=Math.min(window.devicePixelRatio||1,2);cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);const pad=Math.min(20,r.width*.04);const s0=Math.min((r.width-pad*2)/doc.w,(r.height-pad*2)/doc.h),s=s0*VZ.z;V={s,s0,ox:(r.width-doc.w*s0)/2+VZ.x,oy:(r.height-doc.h*s0)/2+VZ.y,bx:(r.width-doc.w*s0)/2,by:(r.height-doc.h*s0)/2,dpr};paint()}
+let SR={width:0,height:0};
+function fit(){const r=$('#stage').getBoundingClientRect();if(!r.width)return;SR={width:r.width,height:r.height};const dpr=Math.min(window.devicePixelRatio||1,2);const W=Math.round(r.width*dpr),H=Math.round(r.height*dpr);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}view(dpr)}
+function view(dpr=V.dpr||1){const r=SR,pad=Math.min(20,r.width*.04);const s0=Math.min((r.width-pad*2)/doc.w,(r.height-pad*2)/doc.h),s=s0*VZ.z;const bx=(r.width-doc.w*s0)/2,by=(r.height-doc.h*s0)/2;
+ if(VZ.z>1){const w=doc.w*s,h=doc.h*s,m=40; // la foto non puo' scivolare fuori dallo schermo
+  const minX=Math.min(r.width-w-m,(r.width-w)/2),maxX=Math.max(m,(r.width-w)/2),minY=Math.min(r.height-h-m,(r.height-h)/2),maxY=Math.max(m,(r.height-h)/2);
+  VZ.x=clamp(bx+VZ.x,minX,maxX)-bx;VZ.y=clamp(by+VZ.y,minY,maxY)-by}else{VZ.x=0;VZ.y=0}
+ V={s,s0,ox:bx+VZ.x,oy:by+VZ.y,bx,by,dpr};const vb=$('#vfull');if(vb)vb.hidden=!(VZ.z>1.02);paint()}
 let raf=0;function draw(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;paint()})}
 function paint(){
  const{s,ox,oy,dpr}=V;ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
@@ -372,10 +381,10 @@ function drawDown(e){const q=scr(e);sptr.set(e.pointerId,q);const p=evDoc(e);
  let L=doc.layers.at(-1),nl=false;if(!L||L.type!=='paint'){if(DS.tool==='erase'){toast('La gomma cancella solo il disegno a mano, non la foto.');D={mode:'none'};return}L={...base(),type:'paint',x:doc.w/2,y:doc.h/2,w:doc.w,h:doc.h,strokes:[],ver:0};doc.layers.push(L);doc.fresh=false;nl=true}
  const st={p:[Math.round(p.x),Math.round(p.y)],c:DS.color,w:DS.w,o:DS.op,e:DS.tool==='erase'};L.strokes.push(st);L.ver=(L.ver||0)+1;D={mode:'stroke',layer:L,stroke:st,newLayer:nl};draw()}
 function drawMove(e){if(!sptr.has(e.pointerId)||!D)return;const q=scr(e);sptr.set(e.pointerId,q);const p=evDoc(e);
- if(D.mode==='zoom'){if(sptr.size<2)return;const[a,b]=[...sptr.values()],mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};VZ.z=clamp(D.z0*Math.hypot(b.x-a.x,b.y-a.y)/D.d0,1,10);const s=V.s0*VZ.z;VZ.x=mid.x-D.P.x*s-V.bx;VZ.y=mid.y-D.P.y*s-V.by;fit();return}
+ if(D.mode==='zoom'){if(sptr.size<2)return;const[a,b]=[...sptr.values()],mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};VZ.z=clamp(D.z0*Math.hypot(b.x-a.x,b.y-a.y)/D.d0,1,10);const s=V.s0*VZ.z;VZ.x=mid.x-D.P.x*s-V.bx;VZ.y=mid.y-D.P.y*s-V.by;LIVE=true;view();return}
  if(D.mode==='shape'){D.temp.x1=p.x;D.temp.y1=p.y;draw();return}
  if(D.mode==='stroke'){const a=D.stroke.p,lx=a[a.length-2],ly=a[a.length-1];if(Math.hypot(p.x-lx,p.y-ly)>1.2/V.s){a.push(Math.round(p.x),Math.round(p.y));D.layer.ver++;draw()}}}
-function drawUp(e){sptr.delete(e.pointerId);if(sptr.size)return;const d=D;D=null;if(!d){return}
+function drawUp(e){sptr.delete(e.pointerId);if(sptr.size)return;const d=D;D=null;if(LIVE){LIVE=false;draw()}if(!d){return}
  if(d.mode==='shape'){const t=d.temp,x=Math.min(t.x0,t.x1),y=Math.min(t.y0,t.y1),w=Math.abs(t.x1-t.x0),h=Math.abs(t.y1-t.y0);
   if(w>3/V.s&&h>3/V.s){doc.layers.push({...base(),type:'shape',fill:DS.color,op:DS.op,x:x+w/2,y:y+h/2,w,h,radius:DS.tool==='oval'?Math.round(Math.min(w,h)/2):0,oval:DS.tool==='oval'});doc.fresh=false;commit()}}
  else if(d.mode==='stroke')commit();
@@ -793,6 +802,8 @@ $('#apply').onclick=()=>{
   const L=layerFromImg(id,c.width,c.height,c.width/2,c.height/2);L.keep=false;doc.layers.push(L);
   sel=null;panMode=false;clearCaches();commit();setTab('add');fit();toast('Fatto: ora è un\'unica foto. Con Annulla torni ai livelli separati.')}
   finally{busy(null)}},30)};
+
+$('#vfull').onclick=()=>{VZ={z:1,x:0,y:0};view()};
 
 /* ---------- ritorno all'inizio ---------- */
 $('#home').onclick=()=>{if(!doc.layers.length&&doc.fresh){setTab('add');return}$('#ask').hidden=false};
