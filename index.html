@@ -113,6 +113,7 @@ textarea{width:100%;font:16px/1.35 Figtree,system-ui,sans-serif;color:var(--ink)
  .tb{flex:1 0 22%}
  #panel{max-height:none;flex:1}
 }
+@media (max-width:420px){header{gap:6px}.logo{font-size:17px;gap:7px}header .btn{padding:0 11px}header .ib{width:40px}}
 @media (prefers-reduced-motion:reduce){#toast,.bar i{transition:none}}
 </style>
 </head>
@@ -122,6 +123,7 @@ textarea{width:100%;font:16px/1.35 Figtree,system-ui,sans-serif;color:var(--ink)
   <button class="logo" id="home" aria-label="Torna all'inizio"><i></i>Bottega</button>
   <button class="ib" id="undo" aria-label="Annulla" disabled><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
   <button class="ib" id="redo" aria-label="Ripeti" disabled><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+  <button class="btn" id="apply">Applica</button>
   <button class="btn pri" id="save">Salva</button>
  </header>
  <main id="stage">
@@ -744,6 +746,19 @@ $('#share').onclick=async()=>{try{await navigator.share({files:[exp.file]})}catc
 $('#dl').onclick=()=>{const a=document.createElement('a');a.href=exp.url;a.download=exp.file.name;document.body.appendChild(a);a.click();a.remove()};
 $('#mclose').onclick=()=>{$('#modal').hidden=true};
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')$('#modal').hidden=true});
+
+/* ---------- applica: unisce tutto in una foto ---------- */
+$('#apply').onclick=()=>{
+ if(!doc.layers.length){toast('Prima apri una foto.');return}
+ const vis=doc.layers.filter(l=>l.visible);
+ if(vis.length===1&&!doc.border&&!doc.fit&&vis[0].type==='image'&&vis[0].x===doc.w/2&&vis[0].y===doc.h/2&&Math.round(vis[0].w)===doc.w&&Math.round(vis[0].h)===doc.h&&!vis[0].rot&&vis[0].op===100&&!vis[0].bw&&!vis[0].radius&&!vis[0].sa){toast('C\'è già un\'unica foto: niente da unire.');return}
+ busy('Unisco tutto in una foto…',.5);
+ setTimeout(()=>{try{const f=flat(),c=mk(f.width,f.height);c.getContext('2d').drawImage(f,0,0);c._alpha=!doc.bg||(doc.border&&doc.border.r>0)?hasAlpha(c):false;
+  const id='i'+Date.now().toString(36)+(nid++);imgs.set(id,c);
+  doc={w:c.width,h:c.height,bg:doc.bg,layers:[],fresh:false,collage:null,fit:null,border:null};
+  const L=layerFromImg(id,c.width,c.height,c.width/2,c.height/2);L.keep=false;doc.layers.push(L);
+  sel=null;panMode=false;cache.clear();cache2.clear();commit();setTab('add');fit();toast('Fatto: ora è un\'unica foto. Con Annulla torni ai livelli separati.')}
+  finally{busy(null)}},30)};
 
 /* ---------- ritorno all'inizio ---------- */
 $('#home').onclick=()=>{if(!doc.layers.length&&doc.fresh){setTab('add');return}$('#ask').hidden=false};
