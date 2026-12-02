@@ -250,11 +250,11 @@ function drawText(L,x,W,H){
  L._lines.forEach((s,i)=>{const y=L._pad+L._lh*(i+.5);if(L.tw>0){x.lineWidth=L.tw*2;x.strokeStyle=L.tc;x.strokeText(s,ax,y)}x.fillStyle=L.color;x.fillText(s,ax,y)})}
 
 /* ---------- contenuto dei livelli (con cache) ---------- */
-const cache=new Map();
+const cache=new Map(),cache2=new Map();let LIVE=false;
 function content(L){
  if(L.type==='text')layoutText(L);
  const key=JSON.stringify([L.keep,L.padc,L.ver,L.oval,L.type,Math.round(L.w),Math.round(L.h),L.src,L.zoom,L.px,L.py,L.flip,L.f,L.radius,L.bw,L.bc,L.vig,L.fade,L.fa,L.fill,L.text,L.font,L.size,L.color,L.bold,L.ital,L.align,L.tw,L.tc,L.box,L.boxc,L.boxa]);
- const e=cache.get(L.id);if(e&&e.key===key)return e.c;
+ const e=cache.get(L.id);if(e&&(e.key===key||(LIVE&&e.c)))return e.c;
  const c=build(L);cache.set(L.id,{key,c});return c}
 function build(L){
  const c=mk(L.w,L.h),x=c.getContext('2d'),W=c.width,H=c.height;
@@ -286,20 +286,31 @@ function paintStrokes(L,x){x.lineCap='round';x.lineJoin='round';
   if(p.length<4){x.beginPath();x.arc(p[0],p[1],st.w/2,0,Math.PI*2);x.fill();continue}
   x.beginPath();x.moveTo(p[0],p[1]);for(let i=2;i<p.length-2;i+=2){const mx_=(p[i]+p[i+2])/2,my_=(p[i+1]+p[i+3])/2;x.quadraticCurveTo(p[i],p[i+1],mx_,my_)}x.lineTo(p[p.length-2],p[p.length-1]);x.stroke()}
  x.globalCompositeOperation='source-over';x.globalAlpha=1}
+function baked(L,S){const base=content(L),k1=cache.get(L.id).key;
+ const p=L.sa>0?L.sb*1.6+Math.max(Math.abs(L.sx),Math.abs(L.sy)):0;
+ const key=k1+'|'+[L.sa,L.sb,L.sx,L.sy,L.sc,S.toFixed(4)].join(',');
+ const e=cache2.get(L.id);if(e&&(e.key===key||(LIVE&&e.c)))return e;
+ const c=mk((L.w+2*p)*S,(L.h+2*p)*S),x=c.getContext('2d');x.imageSmoothingQuality='high';
+ if(L.sa>0){x.shadowColor=hexA(L.sc,L.sa/100);x.shadowBlur=L.sb*S;x.shadowOffsetX=L.sx*S;x.shadowOffsetY=L.sy*S}
+ x.drawImage(base,p*S,p*S,L.w*S,L.h*S);const r={key,c,p};cache2.set(L.id,r);return r}
 function drawScene(x,s){
+ for(const L of doc.layers){if(!L.visible)continue;const e=baked(L,s);
+  x.save();x.translate(L.x,L.y);x.rotate(L.rot*Math.PI/180);x.globalAlpha=L.op/100;
+  x.drawImage(e.c,-L.w/2-e.p,-L.h/2-e.p,L.w+2*e.p,L.h+2*e.p);x.restore()}}
+function drawSceneOld(x,s){
  for(const L of doc.layers){if(!L.visible)continue;const c=content(L);
   x.save();x.translate(L.x,L.y);x.rotate(L.rot*Math.PI/180);x.globalAlpha=L.op/100;
   if(L.sa>0){x.shadowColor=hexA(L.sc,L.sa/100);x.shadowBlur=L.sb*s;x.shadowOffsetX=L.sx*s;x.shadowOffsetY=L.sy*s}
   x.drawImage(c,-L.w/2,-L.h/2,L.w,L.h);x.restore()}}
 let V={s:1,ox:0,oy:0,dpr:1};
-function fit(){const r=$('#stage').getBoundingClientRect();if(!r.width)return;const dpr=Math.min(window.devicePixelRatio||1,2.5);cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);const pad=Math.min(20,r.width*.04);const s0=Math.min((r.width-pad*2)/doc.w,(r.height-pad*2)/doc.h),s=s0*VZ.z;V={s,s0,ox:(r.width-doc.w*s0)/2+VZ.x,oy:(r.height-doc.h*s0)/2+VZ.y,bx:(r.width-doc.w*s0)/2,by:(r.height-doc.h*s0)/2,dpr};paint()}
+function fit(){const r=$('#stage').getBoundingClientRect();if(!r.width)return;const dpr=Math.min(window.devicePixelRatio||1,2);cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);const pad=Math.min(20,r.width*.04);const s0=Math.min((r.width-pad*2)/doc.w,(r.height-pad*2)/doc.h),s=s0*VZ.z;V={s,s0,ox:(r.width-doc.w*s0)/2+VZ.x,oy:(r.height-doc.h*s0)/2+VZ.y,bx:(r.width-doc.w*s0)/2,by:(r.height-doc.h*s0)/2,dpr};paint()}
 let raf=0;function draw(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;paint()})}
 function paint(){
  const{s,ox,oy,dpr}=V;ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
  $('#empty').hidden=doc.layers.length>0||!doc.fresh&&doc.collage!=null;
  if(!doc.layers.length&&doc.fresh)return;
  ctx.setTransform(dpr*s,0,0,dpr*s,dpr*ox,dpr*oy);
- ctx.save();ctx.shadowColor='rgba(0,0,0,.5)';ctx.shadowBlur=30*dpr;ctx.fillStyle='#000';ctx.fillRect(0,0,doc.w,doc.h);ctx.restore();
+ ctx.strokeStyle='rgba(255,255,255,.08)';ctx.lineWidth=2/s;ctx.strokeRect(-1/s,-1/s,doc.w+2/s,doc.h+2/s);
  ctx.save();ctx.beginPath();ctx.rect(0,0,doc.w,doc.h);ctx.clip();bdClip(ctx);
  if(doc.bg){ctx.fillStyle=doc.bg;ctx.fillRect(0,0,doc.w,doc.h)}
  else{const q=12/s;ctx.fillStyle='#d9dbe0';ctx.fillRect(0,0,doc.w,doc.h);ctx.fillStyle='#b9bcc4';for(let y=0,j=0;y<doc.h;y+=q,j++)for(let x=(j%2)*q;x<doc.w;x+=q*2)ctx.fillRect(x,y,q,q)}
@@ -368,7 +379,7 @@ cv.addEventListener('pointerdown',e=>{
  draw()});
 cv.addEventListener('pointermove',e=>{
  if(tab==='draw'&&sptr.has(e.pointerId)){drawMove(e);return}
- if(!ptrs.has(e.pointerId))return;const p=evDoc(e);ptrs.set(e.pointerId,p);if(!G||G.m==='none')return;const{L,s}=G;G.moved=true;
+ if(!ptrs.has(e.pointerId))return;const p=evDoc(e);ptrs.set(e.pointerId,p);if(!G||G.m==='none')return;const{L,s}=G;G.moved=true;LIVE=G.m!=='move'&&G.m!=='pan'&&G.m!=='rot';
  if(G.m==='pinch'){if(ptrs.size<2)return;const[a,b]=[...ptrs.values()];const d=Math.hypot(b.x-a.x,b.y-a.y),an=Math.atan2(b.y-a.y,b.x-a.x),k=d/G.d0;
   if(L.type==='text')L.size=Math.max(6,s.size*k);else{L.w=Math.max(20,s.w*k);L.h=Math.max(20,s.h*k)}
   L.rot=s.rot+(an-G.a0)*180/Math.PI;for(const q of[-180,-90,0,90,180])if(Math.abs(L.rot-q)<3)L.rot=q;L.x=s.x+(a.x+b.x)/2-G.mid.x;L.y=s.y+(a.y+b.y)/2-G.mid.y;snapMove(L);draw();return}
@@ -381,7 +392,7 @@ cv.addEventListener('pointermove',e=>{
  else if(G.m==='h')L.h=Math.max(20,toLocal(L,p.x,p.y).y*2);
  else if(G.m==='rot'){let a=Math.atan2(p.y-L.y,p.x-L.x)*180/Math.PI+90;if(a>180)a-=360;for(const q of[-180,-90,0,90,180])if(Math.abs(a-q)<4)a=q;L.rot=a}
  draw()});
-function ptrUp(e){if(sptr.has(e.pointerId)){drawUp(e);return}ptrs.delete(e.pointerId);if(G&&G.m==='pinch'&&ptrs.size===1)G.m='none';if(!ptrs.size){if(G&&G.moved){commit();syncPanel()}G=null;guides=[];draw()}}
+function ptrUp(e){if(sptr.has(e.pointerId)){drawUp(e);return}ptrs.delete(e.pointerId);if(!ptrs.size)LIVE=false;if(G&&G.m==='pinch'&&ptrs.size===1)G.m='none';if(!ptrs.size){if(G&&G.moved){commit();syncPanel()}G=null;guides=[];draw()}}
 cv.addEventListener('pointerup',ptrUp);cv.addEventListener('pointercancel',ptrUp);
 document.addEventListener('gesturestart',e=>e.preventDefault());
 
@@ -607,7 +618,7 @@ const acts={
  ldn:v=>{const i=doc.layers.findIndex(l=>l.id===v);if(i>0){[doc.layers[i],doc.layers[i-1]]=[doc.layers[i-1],doc.layers[i]];commit();renderPanel();draw()}},
  lvis:v=>{const L=find(v);L.visible=!L.visible;commit();renderPanel();draw()},
  ldup:v=>{const L=JSON.parse(JSON.stringify(find(v)));L.id=base().id;L.x+=30;L.y+=30;const i=doc.layers.findIndex(l=>l.id===v);doc.layers.splice(i+1,0,L);sel=L.id;commit();renderPanel();draw()},
- ldel:v=>{doc.layers=doc.layers.filter(l=>l.id!==v);cache.delete(v);if(doc.collage)doc.collage.ids=doc.collage.ids.filter(i=>i!==v);if(doc.fit&&doc.fit.id===v){if(doc.fit.bgId)doc.layers=doc.layers.filter(l=>l.id!==doc.fit.bgId);doc.fit=null}if(doc.fit&&doc.fit.bgId===v)doc.fit.bgId=null,doc.fit.mode='color';if(sel===v)sel=null;commit();renderPanel();draw()},
+ ldel:v=>{doc.layers=doc.layers.filter(l=>l.id!==v);cache.delete(v);cache2.delete(v);if(doc.collage)doc.collage.ids=doc.collage.ids.filter(i=>i!==v);if(doc.fit&&doc.fit.id===v){if(doc.fit.bgId)doc.layers=doc.layers.filter(l=>l.id!==doc.fit.bgId);doc.fit=null}if(doc.fit&&doc.fit.bgId===v)doc.fit.bgId=null,doc.fit.mode='color';if(sel===v)sel=null;commit();renderPanel();draw()},
  cfmt:v=>{colPrefs.fmt=v;renderPanel()},
  clay:v=>{colPrefs.lay=v;renderPanel()},
  cpick:()=>$('#fCol').click(),
@@ -699,8 +710,8 @@ $('#cApply').onclick=()=>{const{L,R,r}=C,w=Math.max(1,Math.round(r.w)),h=Math.ma
 new ResizeObserver(()=>{if(C)cfit()}).observe($('#cStage'));
 
 /* ---------- caratteri ---------- */
-function loadFont(f){if(!document.fonts)return;document.fonts.load(`400 40px "${f}"`).then(()=>document.fonts.load(`700 40px "${f}"`)).then(()=>{cache.clear();draw()}).catch(()=>{})}
-if(document.fonts)document.fonts.ready.then(()=>{cache.clear();draw()});
+function loadFont(f){if(!document.fonts)return;document.fonts.load(`400 40px "${f}"`).then(()=>document.fonts.load(`700 40px "${f}"`)).then(()=>{cache.clear();cache2.clear();draw()}).catch(()=>{})}
+if(document.fonts)document.fonts.ready.then(()=>{cache.clear();cache2.clear();draw()});
 
 /* ---------- avvisi ---------- */
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),3200)}
@@ -712,7 +723,7 @@ async function render(){
  const c=mk(doc.w,doc.h),x=c.getContext('2d');bdClip(x);
  if(doc.bg)x.fillStyle=doc.bg;else if(exp.fmt==='jpg')x.fillStyle='#ffffff';
  if(doc.bg||exp.fmt==='jpg')x.fillRect(0,0,doc.w,doc.h);
- drawScene(x,1);drawBorder(x);
+ drawScene(x,1);drawBorder(x);cache2.clear();draw();
  const type=exp.fmt==='png'?'image/png':'image/jpeg';
  const blob=await new Promise(r=>c.toBlob(r,type,.92));
  if(exp.url)URL.revokeObjectURL(exp.url);
