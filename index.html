@@ -311,11 +311,12 @@ function drawGuides(s){if(!guides.length)return;const path=()=>{ctx.beginPath();
  ctx.save();path();ctx.lineWidth=4.5/s;ctx.strokeStyle='rgba(0,0,0,.55)';ctx.stroke();path();ctx.lineWidth=2/s;ctx.strokeStyle='#ffffff';ctx.stroke();ctx.restore()}
 function toDoc(L,lx,ly){const a=L.rot*Math.PI/180,c=Math.cos(a),s=Math.sin(a);return{x:L.x+lx*c-ly*s,y:L.y+lx*s+ly*c}}
 function toLocal(L,x,y){const a=-L.rot*Math.PI/180,c=Math.cos(a),s=Math.sin(a),dx=x-L.x,dy=y-L.y;return{x:dx*c-dy*s,y:dx*s+dy*c}}
-function handles(L){const w=L.w/2,h=L.h/2,o=34/V.s;const a=[['scale',w,h],['rot',0,-h-o]];if(L.type!=='text')a.push(['w',w,0],['h',0,h]);return a.map(([k,lx,ly])=>({k,...toDoc(L,lx,ly)}))}
+function handles(L){const w=L.w/2,h=L.h/2,o=34/V.s;const a=[['scale',w,h],['rot',0,-h-o],['del',-w,-h]];if(L.type!=='text')a.push(['w',w,0],['h',0,h]);return a.map(([k,lx,ly])=>({k,...toDoc(L,lx,ly)}))}
 function overlay(L){const s=V.s;
  ctx.save();ctx.translate(L.x,L.y);ctx.rotate(L.rot*Math.PI/180);ctx.lineWidth=2/s;ctx.strokeStyle='#ff5a36';ctx.setLineDash([7/s,5/s]);ctx.strokeRect(-L.w/2,-L.h/2,L.w,L.h);ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(0,-L.h/2);ctx.lineTo(0,-L.h/2-34/s);ctx.stroke();ctx.restore();
  if(panMode&&L.type==='image')return;
- for(const h of handles(L)){ctx.beginPath();ctx.arc(h.x,h.y,(h.k==='scale'||h.k==='rot'?11:8)/s,0,Math.PI*2);ctx.fillStyle=h.k==='rot'?'#ff5a36':'#fff';ctx.fill();ctx.lineWidth=2.5/s;ctx.strokeStyle=h.k==='rot'?'#fff':'#ff5a36';ctx.stroke()}}
+ for(const h of handles(L)){if(h.k==='del'){const r=13/s;ctx.beginPath();ctx.arc(h.x,h.y,r,0,Math.PI*2);ctx.fillStyle='#d60000';ctx.fill();ctx.lineWidth=2.5/s;ctx.strokeStyle='#fff';ctx.stroke();const q=5/s;ctx.beginPath();ctx.moveTo(h.x-q,h.y-q);ctx.lineTo(h.x+q,h.y+q);ctx.moveTo(h.x+q,h.y-q);ctx.lineTo(h.x-q,h.y+q);ctx.stroke();continue}
+  ctx.beginPath();ctx.arc(h.x,h.y,(h.k==='scale'||h.k==='rot'?11:8)/s,0,Math.PI*2);ctx.fillStyle=h.k==='rot'?'#ff5a36':'#fff';ctx.fill();ctx.lineWidth=2.5/s;ctx.strokeStyle=h.k==='rot'?'#fff':'#ff5a36';ctx.stroke()}}
 
 /* ---------- gesti ---------- */
 const ptrs=new Map();let G=null;
@@ -357,7 +358,7 @@ cv.addEventListener('pointerdown',e=>{
   if(d[3]>0){const hx='#'+[d[0],d[1],d[2]].map(v=>v.toString(16).padStart(2,'0')).join('');if(pickFor==='draw')DS.color=hx;else{doc.bg=hx;if(doc.fit&&doc.fit.mode!=='color'){doc.fit.mode='color';applyFit(false)}commit()}}else toast('Lì non c\'è colore: tocca sopra la foto.');
   pickMode=false;ptrs.delete(e.pointerId);renderPanel();draw();return}
  const L=find(sel);
- if(L&&L.visible&&!(panMode&&L.type==='image'))for(const h of handles(L))if(Math.hypot(h.x-p.x,h.y-p.y)<26/V.s){G={m:h.k,L,p0:p,s:snapL(L)};return}
+ if(L&&L.visible&&!(panMode&&L.type==='image'))for(const h of handles(L))if(Math.hypot(h.x-p.x,h.y-p.y)<26/V.s){if(h.k==='del'){ptrs.delete(e.pointerId);acts.ldel(L.id);toast('Elemento eliminato. Con Annulla lo rimetti.');return}G={m:h.k,L,p0:p,s:snapL(L)};return}
  const hit=hitTest(p);
  if(hit){
   if(sel!==hit.id){sel=hit.id;if(tab==='add')tab=hit.type==='image'?'photo':hit.type==='text'?'text':'style';renderTabs();renderPanel()}
@@ -424,7 +425,7 @@ function renderPanel(){
   h=`<div class="g4" style="margin-top:0">${B('pick','Foto','pri')}${B('addText','Testo')}${B('addRect','Rettangolo')}${B('addCircle','Cerchio')}</div>`;
  }else if(tab==='photo'){
   if(!L||L.type!=='image')h=hint('Tocca una foto sulla tela per ritagliarla, capovolgerla o togliere lo sfondo.');
-  else h=`<div class="g2" style="margin-top:0">${B('opencrop','Ritaglia','pri')}</div><h4>Inquadratura nel riquadro</h4>${sl('Zoom','zoom',1,4,.01)}${sl('Orizzontale','px',-1,1,.01)}${sl('Verticale','py',-1,1,.01)}
+  else h=`<div class="g2" style="margin-top:0">${B('opencrop','Ritaglia','pri')}${B('ldel','Elimina questa foto','',L.id)}</div><h4>Inquadratura nel riquadro</h4>${sl('Zoom','zoom',1,4,.01)}${sl('Orizzontale','px',-1,1,.01)}${sl('Verticale','py',-1,1,.01)}
   <div class="g2">${B('panmode',panMode?'Il dito sposta la foto':'Il dito sposta il riquadro',panMode?'on':'')}${B('flip','Capovolgi')}${B('fillDoc','Riempi la tela')}${L.cut?B('restore','Ripristina sfondo'):B('bg','Rimuovi sfondo','pri')}</div>`;
  }else if(tab==='draw'){
   if(!doc.layers.length&&doc.fresh)h=hint('Apri prima una foto o uno screenshot.')+`<div class="g2">${B('pick','Apri foto','pri')}</div>`;
@@ -461,7 +462,7 @@ function renderPanel(){
  }else if(tab==='style'){
   if(!L)h=hint('Tocca un elemento sulla tela: foto, testo o forma.');
   else{const rmax=Math.round(Math.min(L.w,L.h)/2);
-  h=`${L.type!=='text'?`<h4 style="margin-top:2px">Cornice pronta</h4><div class="chips">${FRAMES.map(([v,l])=>chip('frame',v,l,false)).join('')}</div>`:''}${L.type==='shape'?col('Colore','fill'):''}${sl('Opacità','op',0,100,1,'%')}${sl('Rotazione','rot',-180,180,1,'°')}${sl('Angoli smussati','radius',0,rmax)}
+  h=`<div class="g2" style="margin:0 0 6px">${B('ldel','Elimina questo elemento','',L.id)}</div>${L.type!=='text'?`<h4 style="margin-top:2px">Cornice pronta</h4><div class="chips">${FRAMES.map(([v,l])=>chip('frame',v,l,false)).join('')}</div>`:''}${L.type==='shape'?col('Colore','fill'):''}${sl('Opacità','op',0,100,1,'%')}${sl('Rotazione','rot',-180,180,1,'°')}${sl('Angoli smussati','radius',0,rmax)}
   ${L.type!=='text'?`<h4>Cornice su misura</h4>${sl('Spessore','bw',0,150)}${swRow('bc')}`:''}${L.type==='image'?`${tog('Non tagliare la foto agli angoli','keep')}${isAlpha(L)?hint('Immagine con trasparenza: intorno resta trasparente.'):''}${L.keep!==false&&(L.radius>0||L.bw>0)&&!isAlpha(L)?`<label class="row c"><span>Fondo intorno</span><input type="color" data-k="padc" value="${L.padc||edgeColor(imgs.get(L.src))}"></label><div class="g2">${B('padauto','Colore automatico')}</div>`:''}`:''}
   <h4>Ombra</h4>${sl('Intensità','sa',0,100,1,'%')}${sl('Sfocatura','sb',0,150)}${sl('Distanza X','sx',-100,100)}${sl('Distanza Y','sy',-100,100)}${col('Colore','sc')}
   ${L.type!=='text'?`<h4>Sfumatura verso il trasparente</h4><div class="chips">${[['none','Nessuna'],['top','Dall\'alto'],['bottom','Dal basso'],['left','Da sinistra'],['right','Da destra']].map(([v,l])=>chip('fade',v,l,L.fade===v)).join('')}</div>${sl('Ampiezza','fa',0,100,1,'%')}`:''}`}
